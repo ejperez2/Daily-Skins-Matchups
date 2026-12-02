@@ -3,7 +3,8 @@
 
 A timed run (SKINS_SCHEDULED=true, sent by the external scheduler) is skipped while the day's first
 game is still more than LEAD before tip-off, except at the pregame updates (6 AM, 9 AM, 12 PM and
-3 PM Central) that keep the odds fresh. So the scheduler can fire every 20 minutes all day and live
+3 PM Central) that keep the odds fresh. From 2 AM to 10 AM (pregame updates aside) a timed run is
+skipped without any request at all, since no game starts that early. So the scheduler can fire every 20 minutes all day and live
 updates still start with the first game, whatever time it tips. A day with no games only gets the
 pregame updates. If ESPN can't be read, a timed run goes ahead only at the old fixed times (every
 20 minutes 6:00 PM - 12:40 AM, plus the pregame updates). A "Refresh now" run is never held back
@@ -35,6 +36,7 @@ CENTRAL = ZoneInfo("America/Chicago")
 LEAD = timedelta(minutes=30)        # live updates start this long before the first tip-off
 PREGAME_HOURS = (6, 9, 12, 15)      # Central; the update at the top of these hours always runs
 NOT_PLAYED = ("STATUS_POSTPONED", "STATUS_CANCELED", "STATUS_SUSPENDED")
+QUIET_HOURS = range(2, 10)          # Central; no game starts this early, so timed runs skip without asking ESPN
 # ESPN abbreviation -> ours (same list as espn_links() in skins_today.qmd)
 ESPN_FIX = {"GS": "GSW", "NY": "NYK", "SA": "SAS", "NO": "NOP", "UTAH": "UTA", "WSH": "WAS"}
 
@@ -83,6 +85,11 @@ def on_old_schedule(now):
     """The fixed schedule used before tip-off times were checked: every 20 min 6:00 PM - 12:40 AM, plus the pregame updates."""
     ct = now.astimezone(CENTRAL)
     return ct.hour >= 18 or ct.hour == 0 or is_pregame_slot(now)
+
+
+def quiet_hours(now):
+    """2:00 - 9:59 AM Central, outside the pregame updates: nothing to do, and no need to ask ESPN."""
+    return now.astimezone(CENTRAL).hour in QUIET_HOURS and not is_pregame_slot(now)
 
 
 def waiting_for_tipoff(events, now):
@@ -173,6 +180,9 @@ def main():
     now = datetime.fromisoformat(os.environ["SKINS_NOW"]) if os.environ.get("SKINS_NOW") else datetime.now(CENTRAL)
     day = skins_date(now)
     scheduled = os.environ.get("SKINS_SCHEDULED", "").lower() == "true"
+    if scheduled and quiet_hours(now):
+        print("No games start before 10 AM and this is not a pregame update. Skipping.")
+        return 0
     try:
         events = espn_events(day)
     except Exception as err:
