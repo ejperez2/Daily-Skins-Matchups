@@ -129,9 +129,10 @@ format:
           .sk-card .side.won .name, .sk-card .side.me.lost .name { padding: 0 3px; }
         }
         .sk-ctabs .sk-seg { flex: none; white-space: nowrap; }
-        .sk-tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px 20px; }
+        .sk-tgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px 20px; }
         .sk-tpanel .sk-cttl { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-        .sk-tpanel .sk-cttl .tot { margin-left: auto; font-variant-numeric: tabular-nums; }
+        .sk-tpanel .sk-cttl .tot { font-variant-numeric: tabular-nums; color: var(--sk-muted); font-weight: 600; }
+        .sk-tpanel.me .sk-cttl .tot { color: inherit; }
         .sk-tpanel.me .sk-cttl { color: var(--sk-accent); }
         @media (max-width: 768px) { table { font-size: 12px; } th, td { padding: 4px !important; } .sk-table th, .sk-table td { padding: 7px 6px !important; } table.sk-table { font-size: 14px; } #sk-today-summary th, #sk-today-summary td { padding: 7px 4px !important; } }
         </style>
@@ -519,7 +520,7 @@ format:
           function esc(x) { return String(x).replace(/[&<>"]/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]; }); }
           var fmt = function (v) { return (v > 0.05 ? "+" : "") + (Math.abs(v) < 0.05 ? "0.0" : v.toFixed(1)); };
           // One x scale for all panels so bars compare across players
-          var all = [D.sd, -D.sd];
+          var all = [D.band, -D.band];
           D.players.forEach(function (p) { D.teams[p].forEach(function (t) { all.push(t.w - t.e); }); });
           var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all), pad = (hi - lo) * 0.2;
           lo -= pad; hi += pad;
@@ -537,7 +538,7 @@ format:
               var m = { l: 62, r: 8, t: 4, b: 22 }, H = m.t + T.length * RH + m.b;
               var xs = function (v) { return m.l + (v - lo) / (hi - lo) * (W - m.l - m.r); };
               var svg = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(p) + ' luck by team">';
-              svg += '<rect x="' + xs(-D.sd) + '" y="' + m.t + '" width="' + (xs(D.sd) - xs(-D.sd)) + '" height="' + (H - m.t - m.b) + '" fill="rgba(255,255,255,.06)"/>';
+              svg += '<rect x="' + xs(-D.band) + '" y="' + m.t + '" width="' + (xs(D.band) - xs(-D.band)) + '" height="' + (H - m.t - m.b) + '" fill="rgba(255,255,255,.06)"/>';
               for (var v = Math.ceil(lo / 2) * 2; v <= hi; v += 2) {
                 svg += '<line x1="' + xs(v) + '" x2="' + xs(v) + '" y1="' + m.t + '" y2="' + (H - m.b) + '" stroke="' + (v === 0 ? "#888" : "#3a3a3a") + '" stroke-width="1"/>' +
                   '<text x="' + xs(v) + '" y="' + (H - 6) + '" text-anchor="middle">' + (v > 0 ? "+" + v : v) + "</text>";
@@ -2259,14 +2260,14 @@ cat_html(paste0(
 #| results: 'asis'
 
 # Luck by team (season, finished games): skins won minus expected skins for each drafted team.
-# sd = the typical spread of one team's luck by chance alone (square root of the average
-# per-team variance, sum of p * (1 - p) over its games), drawn as the grey band.
+# Grey band: where 85% of teams land by chance alone - the typical spread of one team's luck (square
+# root of the average per-team variance, sum of p * (1 - p) over its games) times 1.44.
 if (exists("ytd_data") && nrow(ytd_data) > 0) {
   team_luck <- ytd_data %>%
     group_by(Player, Abbr, Pick) %>%
     summarise(G = n(), Exp = sum(Expected_Skins), Won = sum(Actual_Skins),
               V = sum(Expected_Skins * (1 - Expected_Skins)), .groups = "drop")
-  team_sd <- sqrt(mean(team_luck$V))
+  team_band <- qnorm(0.925) * sqrt(mean(team_luck$V))
   who <- PLAYERS[PLAYERS %in% team_luck$Player]
   teams_json <- vapply(who, function(p) {
     t <- team_luck[team_luck$Player == p, ]
@@ -2275,10 +2276,10 @@ if (exists("ytd_data") && nrow(ytd_data) > 0) {
   totals <- vapply(who, function(p) sum(team_luck$Won[team_luck$Player == p] - team_luck$Exp[team_luck$Player == p]), numeric(1))
   cat_html(paste0(
     "<div class='sk-tgrid' id='sk-tgrid'><div class='sk-empty'>Charts need JavaScript.</div></div>",
-    "<p class='sk-note'>Skins won minus expected skins for each team, finished games this season. Grey band: &plusmn;", sprintf("%.1f", team_sd),
-    " skins, where a team with ordinary luck lands about two-thirds of the time. Hover or tap a team for its numbers.</p>",
+    "<p class='sk-note'>Skins won minus expected skins for each team, finished games this season. Grey band: &plusmn;", sprintf("%.1f", team_band),
+    " skins, where 85% of teams land by chance alone. Hover or tap a team for its numbers.</p>",
     "<script type='application/json' id='sk-team-data'>{\"players\":[", paste0('"', who, '"', collapse = ","), "],\"colors\":{",
-    paste0('"', names(player_colors), '":"', player_colors, '"', collapse = ","), "},\"sd\":", sprintf("%.3f", team_sd),
+    paste0('"', names(player_colors), '":"', player_colors, '"', collapse = ","), "},\"band\":", sprintf("%.3f", team_band),
     ",\"total\":{", paste(sprintf('"%s":%.3f', who, totals), collapse = ","), "},\"teams\":{", paste(teams_json, collapse = ","), "}}</script>"
   ))
 } else {

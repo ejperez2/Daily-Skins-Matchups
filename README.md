@@ -47,8 +47,8 @@
   have no file, so they show no graph.
 - **Luck by team:** a collapsible section after "Season to date" with one panel per player and a bar per
   team (skins won minus expected, finished games this season), sorted luckiest first; hover or tap a team for
-  Games, Exp, Won and Luck. The grey band is the typical chance spread for one team (about two-thirds of teams
-  land inside it). Built in the `team_luck` chunk at the end of `skins_today.qmd`.
+  Games, Exp, Won and Luck. The grey band is where 85% of teams land by chance alone
+  (1.44 times the typical spread of one team's luck). Built in the `team_luck` chunk at the end of `skins_today.qmd`.
 - **Scoreboard fetches:** each plaintextsports page is read at most once per run (`scoreboard_lines` keeps
   a per-run copy), so a normal run makes 2 requests there: today's scoreboard and yesterday's.
 
