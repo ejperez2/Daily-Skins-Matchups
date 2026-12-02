@@ -129,6 +129,10 @@ format:
           .sk-card .side.won .name, .sk-card .side.me.lost .name { padding: 0 3px; }
         }
         .sk-ctabs .sk-seg { flex: none; white-space: nowrap; }
+        .sk-tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px 20px; }
+        .sk-tpanel .sk-cttl { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+        .sk-tpanel .sk-cttl .tot { margin-left: auto; font-variant-numeric: tabular-nums; }
+        .sk-tpanel.me .sk-cttl { color: var(--sk-accent); }
         @media (max-width: 768px) { table { font-size: 12px; } th, td { padding: 4px !important; } .sk-table th, .sk-table td { padding: 7px 6px !important; } table.sk-table { font-size: 14px; } #sk-today-summary th, #sk-today-summary td { padding: 7px 4px !important; } }
         </style>
     include-before-body:
@@ -506,6 +510,70 @@ format:
           document.getElementById("sk-me").addEventListener("click", function () { setTimeout(draw, 0); });
           var rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(draw, 120); });
           draw();
+        })();
+        // Luck by team: one panel per player, a bar per team; hover or tap a team for its numbers
+        (function () {
+          var el = document.getElementById("sk-team-data"), grid = document.getElementById("sk-tgrid");
+          if (!el || !grid) return;
+          var D = JSON.parse(el.textContent);
+          function esc(x) { return String(x).replace(/[&<>"]/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]; }); }
+          var fmt = function (v) { return (v > 0.05 ? "+" : "") + (Math.abs(v) < 0.05 ? "0.0" : v.toFixed(1)); };
+          // One x scale for all panels so bars compare across players
+          var all = [D.sd, -D.sd];
+          D.players.forEach(function (p) { D.teams[p].forEach(function (t) { all.push(t.w - t.e); }); });
+          var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all), pad = (hi - lo) * 0.2;
+          lo -= pad; hi += pad;
+          function draw() {
+            if (!grid.clientWidth) return;  // inside a closed section; drawn when opened
+            var me = ""; try { me = localStorage.getItem("skinsMe") || ""; } catch (e) {}
+            var order = D.players.slice().sort(function (a, b) { return D.total[b] - D.total[a]; });
+            grid.innerHTML = order.map(function (p) {
+              return '<div class="sk-tpanel' + (p === me ? " me" : "") + '"><div class="sk-cttl"><span class="sk-dot" style="--c:' + D.colors[p] + '"></span>' + esc(p) +
+                '<span class="tot">' + fmt(D.total[p]) + '</span></div><div class="sk-plot"></div></div>';
+            }).join("");
+            Array.prototype.forEach.call(grid.querySelectorAll(".sk-tpanel"), function (panel, k) {
+              var p = order[k], T = D.teams[p].slice().sort(function (a, b) { return (b.w - b.e) - (a.w - a.e); });
+              var plot = panel.querySelector(".sk-plot"), W = Math.max(240, plot.clientWidth), RH = 26;
+              var m = { l: 62, r: 8, t: 4, b: 22 }, H = m.t + T.length * RH + m.b;
+              var xs = function (v) { return m.l + (v - lo) / (hi - lo) * (W - m.l - m.r); };
+              var svg = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(p) + ' luck by team">';
+              svg += '<rect x="' + xs(-D.sd) + '" y="' + m.t + '" width="' + (xs(D.sd) - xs(-D.sd)) + '" height="' + (H - m.t - m.b) + '" fill="rgba(255,255,255,.06)"/>';
+              for (var v = Math.ceil(lo / 2) * 2; v <= hi; v += 2) {
+                svg += '<line x1="' + xs(v) + '" x2="' + xs(v) + '" y1="' + m.t + '" y2="' + (H - m.b) + '" stroke="' + (v === 0 ? "#888" : "#3a3a3a") + '" stroke-width="1"/>' +
+                  '<text x="' + xs(v) + '" y="' + (H - 6) + '" text-anchor="middle">' + (v > 0 ? "+" + v : v) + "</text>";
+              }
+              T.forEach(function (t, i) {
+                var l = t.w - t.e, y = m.t + i * RH, x0 = xs(Math.min(0, l)), bw = Math.max(1, Math.abs(xs(l) - xs(0)));
+                svg += '<text class="sk-end" x="' + (m.l - 8) + '" y="' + (y + RH / 2 + 4) + '" text-anchor="end">' + esc(t.a) + " (" + t.p + ")</text>" +
+                  '<rect x="' + x0 + '" y="' + (y + 5) + '" width="' + bw + '" height="' + (RH - 10) + '" rx="2" fill="' + D.colors[p] + '"/>' +
+                  '<text x="' + (l >= 0 ? xs(l) + 5 : xs(l) - 5) + '" y="' + (y + RH / 2 + 4) + '" text-anchor="' + (l >= 0 ? "start" : "end") + '">' + fmt(l) + "</text>";
+              });
+              svg += '<rect class="sk-hit" x="0" y="' + m.t + '" width="' + W + '" height="' + (T.length * RH) + '" fill="transparent"/></svg>';
+              plot.innerHTML = svg + '<div class="sk-tip" hidden></div>';
+              var hit = plot.querySelector(".sk-hit"), tip = plot.querySelector(".sk-tip");
+              var show = function (e) {
+                var r = plot.getBoundingClientRect(), i = Math.floor((e.clientY - r.top - m.t) / RH);
+                if (i < 0 || i >= T.length) { tip.hidden = true; return; }
+                var t = T[i];
+                tip.innerHTML = '<div style="color:var(--sk-muted)">' + esc(t.a) + " (pick " + t.p + ")</div>" +
+                  "<div>Games<b>" + t.g + "</b></div><div>Exp<b>" + t.e.toFixed(1) + "</b></div><div>Won<b>" + t.w + "</b></div>" +
+                  "<div>Luck<b>" + fmt(t.w - t.e) + "</b></div>";
+                tip.hidden = false;
+                var tw = tip.offsetWidth, th = tip.offsetHeight, x = e.clientX - r.left, y = m.t + (i + 1) * RH + 2;
+                if (y + th > H) y = m.t + i * RH - th - 2;
+                tip.style.top = y + "px";
+                tip.style.left = Math.max(0, Math.min(W - tw, x - tw / 2)) + "px";
+              };
+              hit.addEventListener("pointermove", show);
+              hit.addEventListener("pointerdown", show);
+              hit.addEventListener("pointerleave", function () { tip.hidden = true; });
+            });
+          }
+          function redraw() { try { draw(); } catch (e) { grid.innerHTML = ""; } }
+          var fold = document.getElementById("fold-teams"); if (fold) fold.addEventListener("toggle", redraw);
+          var seg = document.getElementById("sk-me"); if (seg) seg.addEventListener("click", function () { setTimeout(redraw, 0); });
+          var rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(redraw, 120); });
+          redraw();
         })();
         </script>
     theme: darkly
@@ -2174,6 +2242,48 @@ cat_html(paste0(
   paste0('"', names(player_colors), '":"', player_colors, '"', collapse = ","), "},\"hist\":[",
   paste(hist_json, collapse = ","), "]}</script>"
 ))
+```
+
+```{=html}
+</div></details>
+```
+
+```{=html}
+<details class="sk-fold" id="fold-teams"><summary>Luck by team</summary><div class="sk-inner">
+```
+
+```{r team_luck}
+#| echo: false
+#| message: false
+#| warning: false
+#| results: 'asis'
+
+# Luck by team (season, finished games): skins won minus expected skins for each drafted team.
+# sd = the typical spread of one team's luck by chance alone (square root of the average
+# per-team variance, sum of p * (1 - p) over its games), drawn as the grey band.
+if (exists("ytd_data") && nrow(ytd_data) > 0) {
+  team_luck <- ytd_data %>%
+    group_by(Player, Abbr, Pick) %>%
+    summarise(G = n(), Exp = sum(Expected_Skins), Won = sum(Actual_Skins),
+              V = sum(Expected_Skins * (1 - Expected_Skins)), .groups = "drop")
+  team_sd <- sqrt(mean(team_luck$V))
+  who <- PLAYERS[PLAYERS %in% team_luck$Player]
+  teams_json <- vapply(who, function(p) {
+    t <- team_luck[team_luck$Player == p, ]
+    paste0('"', p, '":[', paste(sprintf('{"a":"%s","p":"%s","g":%d,"e":%.3f,"w":%d}', t$Abbr, t$Pick, as.integer(t$G), t$Exp, as.integer(t$Won)), collapse = ","), "]")
+  }, character(1))
+  totals <- vapply(who, function(p) sum(team_luck$Won[team_luck$Player == p] - team_luck$Exp[team_luck$Player == p]), numeric(1))
+  cat_html(paste0(
+    "<div class='sk-tgrid' id='sk-tgrid'><div class='sk-empty'>Charts need JavaScript.</div></div>",
+    "<p class='sk-note'>Skins won minus expected skins for each team, finished games this season. Grey band: &plusmn;", sprintf("%.1f", team_sd),
+    " skins, where a team with ordinary luck lands about two-thirds of the time. Hover or tap a team for its numbers.</p>",
+    "<script type='application/json' id='sk-team-data'>{\"players\":[", paste0('"', who, '"', collapse = ","), "],\"colors\":{",
+    paste0('"', names(player_colors), '":"', player_colors, '"', collapse = ","), "},\"sd\":", sprintf("%.3f", team_sd),
+    ",\"total\":{", paste(sprintf('"%s":%.3f', who, totals), collapse = ","), "},\"teams\":{", paste(teams_json, collapse = ","), "}}</script>"
+  ))
+} else {
+  cat_html("<p class='sk-note'>No finished games yet.</p>")
+}
 ```
 
 ```{=html}

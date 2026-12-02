@@ -45,6 +45,10 @@
   first tip-off (labelled at the left edge); while games are still to finish, today's axis runs to the last
   tip-off + 2.5 hours so the line fills in across the night, and once all are final it ends at the last point. Days before this was added
   have no file, so they show no graph.
+- **Luck by team:** a collapsible section after "Season to date" with one panel per player and a bar per
+  team (skins won minus expected, finished games this season), sorted luckiest first; hover or tap a team for
+  Games, Exp, Won and Luck. The grey band is the typical chance spread for one team (about two-thirds of teams
+  land inside it). Built in the `team_luck` chunk at the end of `skins_today.qmd`.
 - **Scoreboard fetches:** each plaintextsports page is read at most once per run (`scoreboard_lines` keeps
   a per-run copy), so a normal run makes 2 requests there: today's scoreboard and yesterday's.
 
