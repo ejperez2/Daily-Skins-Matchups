@@ -17,11 +17,13 @@
 - **Update schedule (Central):** 6 AM, 9 AM, 12 PM and 3 PM (pregame odds), then every 20 minutes from
   30 minutes before the day's first tip-off until every game is final - so an early tip (noon, 2:30 PM)
   gets live updates too, and nothing runs once the last game ends.
-  Runs are started by an external scheduler (the Cloudflare Worker, via `workflow_dispatch`) and by the
-  "Refresh now" button. The Worker fires every 20 minutes (:00, :20, :40) and sends the input
-  `scheduled: "true"`; the workflow's `gate` job (`.github/scripts/day_settled.py`) skips a scheduled run
-  that is before the live window and not a pregame update, using ESPN's tip-off times. "Refresh now" runs
-  don't send `scheduled`, so they are never held back before tip-off. If ESPN can't be read, scheduled runs
+  Runs are started by a cron-job.org job ("Skins – game time", America/Chicago, crontab
+  `*/20 0,1,6,9-23 * * *`, POST to the workflow's `dispatches` URL with body
+  `{"ref":"main","inputs":{"scheduled":"true"}}`) and by the "Refresh now" button (the Cloudflare Worker).
+  The workflow's `gate` job (`.github/scripts/day_settled.py`) skips a scheduled run that is before the
+  live window and not a pregame update, using ESPN's tip-off times; from 2 AM to 10 AM it skips without
+  asking ESPN at all. "Refresh now" runs don't send `scheduled`, so they are never held back before tip-off.
+  (The old "Skins – daytime" job, `0 6,9,12,15 * * *`, is no longer needed: the game-time job covers those.) If ESPN can't be read, scheduled runs
   fall back to the old fixed times (every 20 min 6:00 PM - 12:40 AM, plus the pregame updates).
   The workflow has no GitHub `schedule:` of its own: GitHub's cron fires late and duplicated those runs.
   If updates ever stop, check the external scheduler first.
