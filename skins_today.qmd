@@ -1534,7 +1534,7 @@ luck_chart_html <- function(pts, title, desc, start = NULL, end = NULL) {
     if (length(v) == 1 && is.finite(v)) sprintf("%.0f", v) else "null"
   }
   paste0(
-    "<div class='sk-daychart'><div class='sk-cttl'>", html_esc(title), "</div><p class='sk-cdsc'>", html_esc(desc), "</p>",
+    "<div class='sk-daychart'><div class='sk-cttl'>", html_esc(title), "</div>", if (nzchar(desc)) paste0("<p class='sk-cdsc'>", html_esc(desc), "</p>") else "",
     "<div class='sk-cleg'></div><div class='sk-plot'></div>",
     "<script type='application/json'>{\"players\":[", paste0('"', who, '"', collapse = ","), "],\"colors\":{",
     paste0('"', names(player_colors), '":"', player_colors, '"', collapse = ","), "},\"start\":", ms_or_null(start), ",\"end\":", ms_or_null(end),
@@ -1961,7 +1961,7 @@ if (file.exists(yesterday_file)) {
 
         cat_html(paste0(
           "<p class='sk-meta'>", format(yesterday_ct, "%A, %B %d"), "</p>",
-          luck_chart_html(yesterday_luck, "Yesterday's luck", "Each player's luck at every update, first tip-off to last final."),
+          luck_chart_html(yesterday_luck, "Yesterday's luck", ""),
           build_cards(yesterday_cards, "sk-yesterday-games", espn_links(yesterday_ct), yesterday_ct),
           "<h2 class='sk-h'>Yesterday by player</h2>",
           build_table(yesterday_summary, list(
