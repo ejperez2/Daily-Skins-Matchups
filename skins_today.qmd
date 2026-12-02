@@ -1612,7 +1612,7 @@ if (exists("todays_results") && nrow(todays_results) > 0) {
       Luck = function(r) luck_pill(r$Luck)
     ), "sk-today-summary", data_attrs = TRUE),
     "<p class='sk-note'>Live % = live expected skins per game. Luck = live expected skins minus pregame expected skins.</p>",
-    luck_chart_html(today_luck, "Today's luck", "Each player's luck at every update since the first tip-off.",
+    luck_chart_html(today_luck, "Today's luck", "",
                     start = first_tip, end = if (any(is.na(todays_results$Won_Game))) last_end else NULL),
     "</div></details>"
   ))
