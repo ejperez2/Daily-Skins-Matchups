@@ -1,13 +1,18 @@
 name: Render and Publish Skins Page
 
 on:
-  # Runs are started on the update schedule (every 20 min 6:00 PM - 12:40 AM Central, plus 6 AM, 9 AM,
-  # 12 PM, 3 PM) by the external scheduler through workflow_dispatch, and by the "Refresh now" button.
-  # GitHub's own cron is not used: it fires late and duplicates those runs.
+  # Runs are started by the external scheduler through workflow_dispatch, and by the "Refresh now" button.
+  # The scheduler fires every 20 minutes and sends scheduled=true; the gate below then lets through the
+  # pregame updates (6 AM, 9 AM, 12 PM, 3 PM Central) and every run from 30 minutes before the first
+  # tip-off until all games are final. GitHub's own cron is not used: it fires late and duplicates runs.
   workflow_dispatch:
     inputs:
       force:
         description: "Run even if all of today's games are already final and published"
+        type: boolean
+        default: false
+      scheduled:
+        description: "Timed run from the scheduler: skipped until 30 minutes before the first tip-off (except the 6/9/12/3 pregame updates)"
         type: boolean
         default: false
 
@@ -22,8 +27,9 @@ jobs:
     outputs:
       run: ${{ steps.settled.outputs.settled != 'true' }}
     steps:
-      # Once every game of the skins day is final, saved and published, a run has nothing left to
-      # update, so skip it - and with it every request to the sites the scores and odds come from.
+      # A timed run before the first tip-off (other than a pregame update) is skipped. Once every
+      # game of the skins day is final, saved and published, a run has nothing left to update, so
+      # skip it - and with it every request to the sites the scores and odds come from.
       # The script only says "settled" when ESPN, the history file and the published page all agree;
       # if it can't tell (or these steps fail), the run goes ahead as usual. "Run workflow" with
       # "force" ticked always runs.
@@ -35,6 +41,8 @@ jobs:
       - id: settled
         if: inputs.force != true
         continue-on-error: true
+        env:
+          SKINS_SCHEDULED: ${{ inputs.scheduled }}
         run: |
           if timeout 90 python3 .github/scripts/day_settled.py; then
             echo "settled=true" >> "$GITHUB_OUTPUT"

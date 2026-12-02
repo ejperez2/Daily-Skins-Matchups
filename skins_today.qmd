@@ -227,13 +227,19 @@ format:
           var LAG = 3 * MIN;    // a run takes 2-3 minutes from its start to the published page
           var GRACE = 5 * MIN;  // how long a late run is still shown as "any minute"
 
-          // Update times (Central), same as the README: every 20 min 6:00 PM - 12:40 AM, plus 6 AM, 9 AM, 12 PM, 3 PM
+          // Update times (Central), same as the README and .github/scripts/day_settled.py: 6 AM, 9 AM,
+          // 12 PM and 3 PM, then every 20 min from 30 minutes before the first tip-off until all games are
+          // final. Without a known tip-off time (late at night the page has none), every 20 min 6:00 PM - 12:40 AM.
           var hm = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
           var clock = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" });
+          var tipEl = document.getElementById("sk-firsttip"), anyGames = !!document.querySelector("#sk-today-games .sk-card");
+          var liveFrom = tipEl ? Number(tipEl.getAttribute("data-t")) * 1000 - 30 * MIN : NaN;
           function isRun(t) {
             var h = 0, m = 0;
             hm.formatToParts(new Date(t)).forEach(function (p) { if (p.type === "hour") h = Number(p.value) % 24; if (p.type === "minute") m = Number(p.value); });
-            return (m % 20 === 0 && (h >= 18 || h === 0)) || (m === 0 && (h === 6 || h === 9 || h === 12 || h === 15));
+            if (m === 0 && (h === 6 || h === 9 || h === 12 || h === 15)) return true;
+            if (m % 20 || !anyGames) return false;
+            return isFinite(liveFrom) ? t >= liveFrom : (h >= 18 || h === 0);
           }
           function nextRun(after) {
             var t = Math.floor(after / MIN) * MIN;
@@ -322,7 +328,10 @@ format:
             var W = Math.max(280, plot.clientWidth), H = Math.round(Math.min(260, Math.max(180, W * 0.5)));
             var m = { l: 40, r: 78, t: 10, b: 24 };
             var yt = ticks(Math.min.apply(null, vals), Math.max.apply(null, vals)), y0 = yt[0], y1 = yt[yt.length - 1];
-            var t0 = pts[0].t, t1 = pts[n - 1].t;
+            // Time axis: from the first tip-off to the last update, or (while games are still to
+            // finish) to when the last game should end, so the line fills in across the night
+            var t0 = D.start != null ? Math.min(D.start, pts[0].t) : pts[0].t;
+            var t1 = D.end != null ? Math.max(D.end, pts[n - 1].t) : pts[n - 1].t;
             var xs = function (t) { return m.l + (t1 === t0 ? 0.5 : (t - t0) / (t1 - t0)) * (W - m.l - m.r); };
             var ys = function (v) { return m.t + (1 - (v - y0) / ((y1 - y0) || 1)) * (H - m.t - m.b); };
             var svg = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(box.querySelector(".sk-cttl").textContent) + ' chart">';
@@ -330,13 +339,20 @@ format:
               svg += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + ys(v) + '" y2="' + ys(v) + '" stroke="' + (v === 0 ? "#888" : "#3a3a3a") + '" stroke-width="1"/>' +
                 '<text x="' + (m.l - 6) + '" y="' + (ys(v) + 4) + '" text-anchor="end">' + fmt(v) + "</text>";
             });
-            // Hour marks (Central); at most ~5 labels, fewer on a narrow screen
+            // Time marks (Central): the first tip-off at the left edge, then hours; at most ~5 labels,
+            // fewer on a narrow screen
             var HR = 3600000, first = Math.ceil(t0 / HR) * HR, hours = Math.floor((t1 - first) / HR) + 1;
             var every = Math.max(1, Math.ceil(hours / (W < 500 ? 4 : 6)));
+            var mark = function (t, label, anchor) {
+              svg += '<line x1="' + xs(t) + '" x2="' + xs(t) + '" y1="' + (H - m.b) + '" y2="' + (H - m.b + 4) + '" stroke="#666" stroke-width="1"/>' +
+                '<text x="' + xs(t) + '" y="' + (H - 6) + '" text-anchor="' + anchor + '">' + label + "</text>";
+            };
+            var startLabel = (t0 % HR ? timeFmt : hourFmt).format(new Date(t0));
+            mark(t0, startLabel, "start");
+            var room = startLabel.length * 6.5 + 22;  // keep the first hour label clear of the start label
             for (var h = first, k = 0; h <= t1; h += HR, k++) {
-              if (k % every) continue;
-              svg += '<line x1="' + xs(h) + '" x2="' + xs(h) + '" y1="' + (H - m.b) + '" y2="' + (H - m.b + 4) + '" stroke="#666" stroke-width="1"/>' +
-                '<text x="' + xs(h) + '" y="' + (H - 6) + '" text-anchor="middle">' + hourFmt.format(new Date(h)) + "</text>";
+              if (k % every || xs(h) - xs(t0) < room) continue;
+              mark(h, hourFmt.format(new Date(h)), "middle");
             }
             var line = function (arr) {
               var d = "", on = false;
@@ -1502,8 +1518,10 @@ read_luck <- function(date) {
     if (nrow(d) == 0) NULL else d
   }, error = function(e) NULL)
 }
-# Chart block for one day's points (drawn in the browser); "" until there are two points to join
-luck_chart_html <- function(pts, title, desc) {
+# Chart block for one day's points (drawn in the browser); "" until there are two points to join.
+# start/end (optional, POSIXct) widen the time axis: start = first tip-off, end = when the last
+# game should finish (only while games are still to finish; the axis then grows with the points).
+luck_chart_html <- function(pts, title, desc, start = NULL, end = NULL) {
   if (is.null(pts) || n_distinct(pts$Time) < 2) return("")
   pts <- pts %>% mutate(ms = as.numeric(as.POSIXct(Time, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")) * 1000) %>%
     filter(!is.na(ms)) %>% distinct(ms, Player, .keep_all = TRUE) %>% arrange(ms)
@@ -1511,11 +1529,16 @@ luck_chart_html <- function(pts, title, desc) {
   json <- vapply(split(pts, pts$ms), function(g) {
     paste0('{"t":', sprintf("%.0f", g$ms[1]), ',"r":{', paste(sprintf('"%s":%.3f', g$Player, g$Luck), collapse = ","), "}}")
   }, character(1))
+  ms_or_null <- function(t) {
+    v <- suppressWarnings(as.numeric(t)) * 1000
+    if (length(v) == 1 && is.finite(v)) sprintf("%.0f", v) else "null"
+  }
   paste0(
     "<div class='sk-daychart'><div class='sk-cttl'>", html_esc(title), "</div><p class='sk-cdsc'>", html_esc(desc), "</p>",
     "<div class='sk-cleg'></div><div class='sk-plot'></div>",
     "<script type='application/json'>{\"players\":[", paste0('"', who, '"', collapse = ","), "],\"colors\":{",
-    paste0('"', names(player_colors), '":"', player_colors, '"', collapse = ","), "},\"pts\":[", paste(json, collapse = ","), "]}</script></div>"
+    paste0('"', names(player_colors), '":"', player_colors, '"', collapse = ","), "},\"start\":", ms_or_null(start), ",\"end\":", ms_or_null(end),
+    ",\"pts\":[", paste(json, collapse = ","), "]}</script></div>"
   )
 }
 ```
@@ -1552,6 +1575,12 @@ if (exists("todays_results") && nrow(todays_results) > 0) {
     mutate(Luck = Live - Expected) %>%
     arrange(desc(Luck))
 
+  # Today's tip-off times: the luck graph's time axis runs from the first tip-off to roughly when
+  # the last game should end (tip-off + 2.5 hours) while games are still to finish
+  tips <- todays_results$game_time_ct[!is.na(todays_results$game_time_ct)]
+  first_tip <- if (length(tips)) min(tips) else NULL
+  last_end <- if (length(tips)) max(tips) + 150 * 60 else NULL
+
   # Daily luck graph: add this run's point once the first game has tipped off. A failure here must
   # never stop the page, so the whole step is wrapped.
   today_luck <- tryCatch({
@@ -1583,7 +1612,8 @@ if (exists("todays_results") && nrow(todays_results) > 0) {
       Luck = function(r) luck_pill(r$Luck)
     ), "sk-today-summary", data_attrs = TRUE),
     "<p class='sk-note'>Live % = live expected skins per game. Luck = live expected skins minus pregame expected skins.</p>",
-    luck_chart_html(today_luck, "Today's luck", "Each player's luck at every update since the first tip-off."),
+    luck_chart_html(today_luck, "Today's luck", "Each player's luck at every update since the first tip-off.",
+                    start = first_tip, end = if (any(is.na(todays_results$Won_Game))) last_end else NULL),
     "</div></details>"
   ))
 }
@@ -1771,6 +1801,9 @@ if (nrow(todays_picks) > 0) {
       )
     )
 
+  # First tip-off (epoch seconds) for the "next update" estimate under "Last updated"
+  tip_times <- card_data$game_time_ct[!is.na(card_data$game_time_ct)]
+  if (length(tip_times)) cat_html(sprintf("<span id='sk-firsttip' data-t='%.0f' hidden></span>", as.numeric(min(tip_times))))
   cat_html(build_cards(card_data, "sk-today-games", espn_links(today_ct), today_ct))
 } else {
   cat("No games scheduled for today.")

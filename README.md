@@ -14,15 +14,23 @@
 - **Perfect Skins %:** Requires all 10 of a player's teams to play that day (and no self zero-sum game),
   so a perfect day means 10 skins in one day.
 
-- **Update schedule (Central):** every 20 minutes 6:00 PM - 12:40 AM, plus 6 AM, 9 AM, 12 PM and 3 PM.
+- **Update schedule (Central):** 6 AM, 9 AM, 12 PM and 3 PM (pregame odds), then every 20 minutes from
+  30 minutes before the day's first tip-off until every game is final - so an early tip (noon, 2:30 PM)
+  gets live updates too, and nothing runs once the last game ends.
   Runs are started by an external scheduler (the Cloudflare Worker, via `workflow_dispatch`) and by the
-  "Refresh now" button. The workflow has no GitHub `schedule:` of its own: GitHub's cron fires late and
-  duplicated those runs. If updates ever stop, check the external scheduler first.
+  "Refresh now" button. The Worker fires every 20 minutes (:00, :20, :40) and sends the input
+  `scheduled: "true"`; the workflow's `gate` job (`.github/scripts/day_settled.py`) skips a scheduled run
+  that is before the live window and not a pregame update, using ESPN's tip-off times. "Refresh now" runs
+  don't send `scheduled`, so they are never held back before tip-off. If ESPN can't be read, scheduled runs
+  fall back to the old fixed times (every 20 min 6:00 PM - 12:40 AM, plus the pregame updates).
+  The workflow has no GitHub `schedule:` of its own: GitHub's cron fires late and duplicated those runs.
+  If updates ever stop, check the external scheduler first.
 - **Navigation:** both pages (and the 2025-26 archives) link to each other at the top.
 - **Page age and auto-refresh:** under "Last updated" the page shows how old it is and when the next
   update is due (e.g. "Updated 8:01 PM · 17 min ago · next ~8:23 PM"). An open tab checks GitHub Pages once a minute
   and reloads itself when a newer page has been published; that check never touches the scraped sites.
-  The update times are repeated in the script at the top of `skins_today.qmd` (`isRun`) - change both together.
+  The update times are repeated in the script at the top of `skins_today.qmd` (`isRun`, which reads the
+  first tip-off from `#sk-firsttip`) and in `day_settled.py` - change them together.
 - **Settled days are skipped:** once every game of the skins day is final, saved in `skins_history` and
   shown on the published page, later runs that day stop at the workflow's `gate` job and scrape nothing
   (`.github/scripts/day_settled.py` decides; it needs ESPN, the history file and the published page to all
@@ -31,7 +39,9 @@
 - **Daily luck graphs:** once the first game has tipped off, every run adds one point per player to
   `luck_history/<skins date>.csv` (Time in UTC, Player, Luck - the same number as the Luck column of
   "Today by player"). "Today's luck" (under the Today by player table) and "Yesterday's luck" (top of the
-  Yesterday section) draw those points, starting at zero at the first tip-off. Days before this was added
+  Yesterday section) draw those points, starting at zero at the first tip-off. The time axis starts at the
+  first tip-off (labelled at the left edge); while games are still to finish, today's axis runs to the last
+  tip-off + 2.5 hours so the line fills in across the night, and once all are final it ends at the last point. Days before this was added
   have no file, so they show no graph.
 - **Scoreboard fetches:** each plaintextsports page is read at most once per run (`scoreboard_lines` keeps
   a per-run copy), so a normal run makes 2 requests there: today's scoreboard and yesterday's.
