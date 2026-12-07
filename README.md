@@ -45,6 +45,9 @@
   first tip-off (labelled at the left edge); while games are still to finish, today's axis runs to the last
   tip-off + 2.5 hours so the line fills in across the night, and once all are final it ends at the last point. Days before this was added
   have no file, so they show no graph.
+- **Double-or-nothing (DoN):** games where one player owns both teams with opposite picks, so the game pays
+  2 skins or 0. "Season to date" shows DoN (skins won in them) and DoN % (share of those games swept), and the
+  season charts have matching DoN and DoN % tabs. Flagged in `add_special_flags` (`DON_Game`).
 - **Luck by team:** a collapsible section after "Season to date" with one panel per player and a bar per
   team (skins won minus expected, finished games this season), sorted luckiest first; hover or tap a team for
   Games, Exp, Won and Luck. The grey band is where 85% of teams land by chance alone

@@ -420,7 +420,9 @@ format:
             won: { ttl: "Skins won", dsc: "Running total of skins won.", key: "won", fmt: function (v) { return v.toFixed(0); }, tip: function (v) { return v.toFixed(0); } },
             ups: { ttl: "Upsets won", dsc: "Running total of skins won with a pregame chance under 50%.", key: "ups", fmt: function (v) { return v.toFixed(0); } },
             azw: { ttl: "Adversarial zero-sum games won", dsc: "Running total of zero-sum games against another player (same pick on both sides) where you took the skin.", key: "azw", fmt: function (v) { return v.toFixed(0); } },
-            azp: { ttl: "Adversarial zero-sum win %", dsc: "Share of your adversarial zero-sum games that you won. Starts once you have played one.", key: "azp", fmt: function (v) { return v.toFixed(0) + "%"; } }
+            azp: { ttl: "Adversarial zero-sum win %", dsc: "Share of your adversarial zero-sum games that you won. Starts once you have played one.", key: "azp", fmt: function (v) { return v.toFixed(0) + "%"; } },
+            dns: { ttl: "Double-or-nothing skins", dsc: "Running total of skins won in games where you own both teams with opposite picks (2 skins or 0).", key: "dns", fmt: function (v) { return v.toFixed(0); } },
+            dnp: { ttl: "Double-or-nothing sweep %", dsc: "Share of your double-or-nothing games that paid 2 skins. Starts once you have played one.", key: "dnp", fmt: function (v) { return v.toFixed(0) + "%"; } }
           };
           var state = "luck";
 
@@ -1561,12 +1563,16 @@ cat_html <- function(x) cat("\n```{=html}\n", x, "\n```\n", sep = "")
 add_special_flags <- function(d) {
   d %>%
     group_by(game_id) %>%
-    mutate(AZ_Game = n() == 2 & n_distinct(Player) == 2 & n_distinct(Pick) == 1) %>%
+    mutate(AZ_Game = n() == 2 & n_distinct(Player) == 2 & n_distinct(Pick) == 1,
+           # Double-or-nothing: one player owns both teams with opposite picks, so the game pays 2 skins or 0
+           DON_Game = n() == 2 & n_distinct(Player) == 1 & n_distinct(Pick) == 2) %>%
     ungroup() %>%
     mutate(
       Upset_Won = !is.na(Actual_Skins) & Actual_Skins == 1 & Expected_Skins < 0.5,
       AZ_Played = AZ_Game & !is.na(Actual_Skins),
-      AZ_Won = AZ_Played & Actual_Skins == 1
+      AZ_Won = AZ_Played & Actual_Skins == 1,
+      DON_Played = DON_Game & !is.na(Actual_Skins),   # one row per team, so 2 rows per game
+      DON_Skins = if_else(DON_Played, Actual_Skins, 0)
     )
 }
 
@@ -2117,13 +2123,15 @@ ytd_new_data <- if (nrow(ytd_data) > 0) {
       Upsets = sum(Upset_Won),
       AZ_Won = sum(AZ_Won),
       AZ_G = sum(AZ_Played),
+      DON_S = sum(DON_Skins),
+      DON_R = sum(DON_Played),
       .groups = 'drop'
     )
 } else {
-  ytd_baseline[0, ] %>% mutate(Upsets = 0L, AZ_Won = 0L, AZ_G = 0L)
+  ytd_baseline[0, ] %>% mutate(Upsets = 0L, AZ_Won = 0L, AZ_G = 0L, DON_S = 0, DON_R = 0L)
 }
 
-ytd_summary <- bind_rows(ytd_baseline %>% mutate(Upsets = 0L, AZ_Won = 0L, AZ_G = 0L), ytd_new_data) %>%
+ytd_summary <- bind_rows(ytd_baseline %>% mutate(Upsets = 0L, AZ_Won = 0L, AZ_G = 0L, DON_S = 0, DON_R = 0L), ytd_new_data) %>%
   group_by(Player) %>%
   summarise(
     Games = sum(Games),
@@ -2133,6 +2141,8 @@ ytd_summary <- bind_rows(ytd_baseline %>% mutate(Upsets = 0L, AZ_Won = 0L, AZ_G 
     Upsets = sum(Upsets),
     AZ_Won = sum(AZ_Won),
     AZ_G = sum(AZ_G),
+    DON_S = sum(DON_S),
+    DON_R = sum(DON_R),
     .groups = 'drop'
   ) %>%
   arrange(desc(Luck))
@@ -2145,9 +2155,11 @@ cat_html(paste0(
     Luck = function(r) luck_pill(r$Luck),
     Upsets = function(r) as.character(r$Upsets),
     `AZSG W` = function(r) as.character(r$AZ_Won),
-    `AZSG %` = function(r) if (r$AZ_G > 0) paste0(round(100 * r$AZ_Won / r$AZ_G), "%") else "&ndash;"
+    `AZSG %` = function(r) if (r$AZ_G > 0) paste0(round(100 * r$AZ_Won / r$AZ_G), "%") else "&ndash;",
+    `DoN` = function(r) as.character(r$DON_S),
+    `DoN %` = function(r) if (r$DON_R > 0) paste0(round(100 * r$DON_S / r$DON_R), "%") else "&ndash;"
   ), "sk-season-summary"),
-  "<p class='sk-note'>Finished games only. Luck = skins won minus expected skins. Upsets = skins won with a pregame chance under 50%. AZSG = adversarial zero-sum games: two players hold the same pick on both teams, so one skin is split between them; AZSG W = those you took the skin in, AZSG % = AZSG W out of the AZSG you played.</p>"
+  "<p class='sk-note'>Finished games only. Luck = skins won minus expected skins. Upsets = skins won with a pregame chance under 50%. AZSG = adversarial zero-sum games: two players hold the same pick on both teams, so one skin is split between them; AZSG W = those you took the skin in, AZSG % = AZSG W out of the AZSG you played. DoN = double-or-nothing games: you own both teams with opposite picks, so the game pays 2 skins or 0; DoN = skins won in them, DoN % = DoN games you swept.</p>"
 ))
 ```
 
@@ -2166,9 +2178,9 @@ baseline_start <- ytd_baseline %>%
     Daily_Expected = Total_Expected_Skins,
     Daily_Actual = Total_Actual_Skins,
     Daily_Luck = Cumulative_Skins_Luck,
-    Daily_Upsets = 0L, Daily_AZ_Won = 0L, Daily_AZ_G = 0L
+    Daily_Upsets = 0L, Daily_AZ_Won = 0L, Daily_AZ_G = 0L, Daily_DON_S = 0, Daily_DON_R = 0L
   ) %>%
-  select(Player, Date, Daily_Expected, Daily_Actual, Daily_Luck, Daily_Upsets, Daily_AZ_Won, Daily_AZ_G)
+  select(Player, Date, Daily_Expected, Daily_Actual, Daily_Luck, Daily_Upsets, Daily_AZ_Won, Daily_AZ_G, Daily_DON_S, Daily_DON_R)
 
 # Get new daily data if available
 if (exists("ytd_data") && nrow(ytd_data) > 0) {
@@ -2181,6 +2193,8 @@ if (exists("ytd_data") && nrow(ytd_data) > 0) {
       Daily_Upsets = sum(Upset_Won),
       Daily_AZ_Won = sum(AZ_Won),
       Daily_AZ_G = sum(AZ_Played),
+      Daily_DON_S = sum(DON_Skins),
+      Daily_DON_R = sum(DON_Played),
       .groups = 'drop'
     )
   
@@ -2207,22 +2221,25 @@ if (exists("ytd_data") && nrow(ytd_data) > 0) {
 # Interactive charts (drawn in the browser): one point per player per day, carried forward on days off
 chart_long <- bind_rows(baseline_start, if (nrow(ytd_data) > 0) daily_data_summarized) %>%
   group_by(Player, Date) %>%
-  summarise(across(c(Daily_Expected, Daily_Actual, Daily_Luck, Daily_Upsets, Daily_AZ_Won, Daily_AZ_G), sum), .groups = "drop") %>%
-  complete(Player = PLAYERS, Date, fill = list(Daily_Expected = 0, Daily_Actual = 0, Daily_Luck = 0, Daily_Upsets = 0, Daily_AZ_Won = 0, Daily_AZ_G = 0)) %>%
+  summarise(across(c(Daily_Expected, Daily_Actual, Daily_Luck, Daily_Upsets, Daily_AZ_Won, Daily_AZ_G, Daily_DON_S, Daily_DON_R), sum), .groups = "drop") %>%
+  complete(Player = PLAYERS, Date, fill = list(Daily_Expected = 0, Daily_Actual = 0, Daily_Luck = 0, Daily_Upsets = 0, Daily_AZ_Won = 0, Daily_AZ_G = 0, Daily_DON_S = 0, Daily_DON_R = 0)) %>%
   arrange(Player, Date) %>%
   group_by(Player) %>%
   mutate(luck = cumsum(Daily_Luck), exp = cumsum(Daily_Expected), won = cumsum(Daily_Actual),
          ups = cumsum(Daily_Upsets), azw = cumsum(Daily_AZ_Won), azg = cumsum(Daily_AZ_G),
-         azp = if_else(azg > 0, 100 * azw / azg, NA_real_)) %>%
+         azp = if_else(azg > 0, 100 * azw / azg, NA_real_),
+         dns = cumsum(Daily_DON_S), dnr = cumsum(Daily_DON_R),
+         dnp = if_else(dnr > 0, 100 * dns / dnr, NA_real_)) %>%
   ungroup()
 
 chart_dates <- sort(unique(chart_long$Date))
 hist_json <- vapply(seq_along(chart_dates), function(i) {
   rows <- chart_long[chart_long$Date == chart_dates[i], ]
   paste0('{"d":"', format(chart_dates[i]), '","r":{',
-         paste(sprintf('"%s":{"luck":%.3f,"exp":%.3f,"won":%d,"ups":%d,"azw":%d,"azp":%s}', rows$Player, rows$luck, rows$exp,
+         paste(sprintf('"%s":{"luck":%.3f,"exp":%.3f,"won":%d,"ups":%d,"azw":%d,"azp":%s,"dns":%d,"dnp":%s}', rows$Player, rows$luck, rows$exp,
                        as.integer(rows$won), as.integer(rows$ups), as.integer(rows$azw),
-                       if_else(is.na(rows$azp), "null", sprintf("%.1f", rows$azp))), collapse = ","),
+                       if_else(is.na(rows$azp), "null", sprintf("%.1f", rows$azp)),
+                       as.integer(rows$dns), if_else(is.na(rows$dnp), "null", sprintf("%.1f", rows$dnp))), collapse = ","),
          "}}")
 }, character(1))
 # Same player colors as the Standings page
@@ -2234,7 +2251,9 @@ cat_html(paste0(
   "<button type='button' data-c='won'>Won</button>",
   "<button type='button' data-c='ups'>Upsets</button>",
   "<button type='button' data-c='azw'>AZSG</button>",
-  "<button type='button' data-c='azp'>AZSG %</button></span></div>",
+  "<button type='button' data-c='azp'>AZSG %</button>",
+  "<button type='button' data-c='dns'>DoN</button>",
+  "<button type='button' data-c='dnp'>DoN %</button></span></div>",
   "<div class='sk-cttl' id='sk-cttl'></div><p class='sk-cdsc' id='sk-cdsc'></p>",
   "<div class='sk-cleg' id='sk-cleg'></div>",
   "<div class='sk-plot' id='sk-plot'><div class='sk-empty'>Charts need JavaScript.</div></div></div>",
