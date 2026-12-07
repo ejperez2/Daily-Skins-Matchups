@@ -420,7 +420,7 @@ format:
             won: { ttl: "Skins won", dsc: "Running total of skins won.", key: "won", fmt: function (v) { return v.toFixed(0); }, tip: function (v) { return v.toFixed(0); } },
             ups: { ttl: "Upsets won", dsc: "Running total of skins won with a pregame chance under 50%.", key: "ups", fmt: function (v) { return v.toFixed(0); } },
             azw: { ttl: "Adversarial zero-sum games won", dsc: "Running total of zero-sum games against another player (same pick on both sides) where you took the skin.", key: "azw", fmt: function (v) { return v.toFixed(0); } },
-            azp: { ttl: "Adversarial zero-sum win %", dsc: "Share of your adversarial zero-sum games that you won (solid) and what the pregame odds expected (dashed). Starts once you have played one.", key: "azp", exp: "azx", fmt: function (v) { return v.toFixed(0) + "%"; } },
+            azp: { ttl: "Adversarial zero-sum win %", dsc: "Share of your adversarial zero-sum games that you won (solid) and what the pregame odds expected (dashed). Starts once you have played one.", key: "azp", exp: "azx", range: [30, 70], fmt: function (v) { return v.toFixed(0) + "%"; } },
             dns: { ttl: "Double-or-nothing skins", dsc: "Running total of skins won in games where you own both teams with opposite picks (2 skins or 0).", key: "dns", fmt: function (v) { return v.toFixed(0); } },
             dnp: { ttl: "Double-or-nothing sweep %", dsc: "Share of your double-or-nothing games that paid 2 skins (solid) and what the pregame odds expected (dashed). Starts once you have played one.", key: "dnp", exp: "dnx", fmt: function (v) { return v.toFixed(0) + "%"; } }
           };
@@ -456,10 +456,12 @@ format:
             if (c.zero) { y0 = Math.min(y0, 0); y1 = Math.max(y1, 0); }
 
             var yt = niceTicks(y0, y1); y0 = Math.min(y0, yt[0]); y1 = Math.max(y1, yt[yt.length - 1]);
+            // Fixed y range (lines outside it are clipped at the edge)
+            if (c.range) { y0 = c.range[0]; y1 = c.range[1]; yt = []; for (var tv = y0; tv <= y1; tv += 10) yt.push(tv); }
             var n = H.length;
             var t = H.map(function (h) { return new Date(h.d + "T12:00:00").getTime(); }), t0 = t[0], t1 = t[n - 1];
             var xs = function (i) { return m.l + (t1 === t0 ? 0.5 : (t[i] - t0) / (t1 - t0)) * (W - m.l - m.r); };
-            var ys = function (v) { return m.t + (1 - (v - y0) / ((y1 - y0) || 1)) * (Hh - m.t - m.b); };
+            var ys = function (v) { if (c.range) v = Math.max(y0, Math.min(y1, v)); return m.t + (1 - (v - y0) / ((y1 - y0) || 1)) * (Hh - m.t - m.b); };
             var fmtD = function (d) { return new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }); };
             var xIdx = n <= 4 ? H.map(function (_, i) { return i; }) : [0, Math.round((n - 1) / 3), Math.round(2 * (n - 1) / 3), n - 1];
             var line = function (arr) {
