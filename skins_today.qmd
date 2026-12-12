@@ -750,6 +750,11 @@ PLAYERS <- c("Eristeo", "Brian", "Adam")
 TEAMS_PER_PLAYER <- 30 / length(PLAYERS)
 SEASON_LABEL <- "2026-27"
 SEASON_START <- as_date("2026-10-20")  # Opening night; YTD stats count from here
+# Games that are played but are not skins games (left out of the season-to-date table and charts;
+# they still show on their own day). By game_id from skins_history.
+NON_SKINS_GAMES <- c(
+  "2026-12-11_1"  # NBA Cup final, SAS vs BOS: not a regular-season game
+)
 
 # Define draft_data (needs to be available for both branches)
 # DRAFTED: Sunday, October 18, 2026 (10-round snake; order Adam, Brian, Eristeo).
@@ -2116,7 +2121,7 @@ if (length(all_files) > 0) {
   if (length(valid_files) > 0) {
     all_history <- bind_rows(lapply(valid_files, function(f) read_csv(f, show_col_types = FALSE)))
     ytd_data <- all_history %>%
-      filter(Date >= baseline_date, !is.na(Actual_Skins))
+      filter(Date >= baseline_date, !is.na(Actual_Skins), !game_id %in% NON_SKINS_GAMES)
   }
 }
 

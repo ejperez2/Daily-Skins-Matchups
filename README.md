@@ -7,6 +7,9 @@
 - **Draft:** Sunday, October 18, 2026 · **Opening night:** Tuesday, October 20, 2026 (`SEASON_START`)
 - **Draft data:** `draft_data` lists all 30 teams with blank `skins_pick` / `player`. Fill both in after the draft.
   Undrafted teams are ignored, so the page renders fine before the draft (no picks, zero baseline).
+- **Games that are not skins games:** `NON_SKINS_GAMES` (next to `SEASON_START` in `skins_today.qmd`) lists
+  game_ids left out of the season-to-date table, charts and team luck, e.g. `2026-12-11_1`, the NBA Cup final
+  (SAS vs BOS), which is not a regular-season game. The game still shows on its own day.
 - **Season-to-date stats:** Start from zero on `SEASON_START`; every daily CSV dated on or after it is added.
   `baseline_date.txt` is now always written from `SEASON_START` (the old Nov 5, 2025 baseline is gone).
 - **Archive:** 2025-26 daily files (6-player league) moved to `skins_history/archive/2025-26/`, which the
