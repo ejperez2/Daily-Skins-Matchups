@@ -63,12 +63,17 @@
   The percentile is mid-p: P(fewer skins) + half of P(exactly this many), so ties split evenly. Shown in
   "Today by player" (live: the average pregame percentile over the results the live odds still allow, so 50
   before tip-off and exact once all of a player's games are final), "Yesterday by player", the top "I'm"
-  strip (a fourth tile; hover or tap it for a plain-language explainer, which once the day is final gives
+  strip (a fourth tile, no icon; hover or tap it for a plain-language explainer, which once the day is final gives
   the chance of a day this good or better / bad or worse), "Season to date" (Luck %ile = season total
-  against the distribution of season totals; Lucky days / Unlucky days = days in the top / bottom 10%;
+  against the distribution of season totals; Lucky / Unlucky = days in the top / bottom 10%;
   Best day / Worst day), a "Luck %ile" season chart tab, and the Luck by team tooltips. All of it is
   rebuilt from `skins_history` on every run, so past days are included. Helpers are in the
-  `# --- Luck percentile ---` block next to `add_special_flags` in `skins_today.qmd`.
+  `# --- Luck percentile ---` block next to `add_special_flags` in `skins_today.qmd`. Total rows show the
+  league as a whole (all rows of a game together, so a zero-sum game always pays the league 1 skin), passed
+  to `build_table` through its `total` argument.
+- **Season to date tables:** split in two, "Luck" (Games, Exp, Won, Luck, %ile, Lucky, Unlucky, Best day,
+  Worst day) and "Upsets and special games" (Upsets, AZSG W/%/exp, DoN, DoN %/exp). Each has its column notes
+  in a collapsed "What these columns mean". Every `.sk-table` keeps the Player column frozen when it scrolls sideways.
 - **Scoreboard fetches:** each plaintextsports page is read at most once per run (`scoreboard_lines` keeps
   a per-run copy), so a normal run makes 2 requests there: today's scoreboard and yesterday's.
 

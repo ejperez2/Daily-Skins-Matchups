@@ -22,7 +22,6 @@ format:
         .sk-seg button[aria-pressed="true"] { background: var(--sk-accent); color: #1b1b1b; font-weight: 600; }
         .sk-myday { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 16px 0; }
         .sk-myday > .sk-pcttile { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-        .sk-myday .k .q { display: inline-block; width: 14px; height: 14px; line-height: 14px; margin-left: 4px; border: 1px solid var(--sk-muted); border-radius: 50%; text-align: center; font-size: 10px; letter-spacing: 0; vertical-align: 1px; }
         .sk-myday > .sk-pctexp { grid-column: 1 / -1; font-size: 13.5px; line-height: 1.45; }
         .sk-myday > .sk-pctexp[hidden] { display: none; }
         .sk-myday > .sk-pctexp p { margin: 0 0 6px 0; }
@@ -91,7 +90,12 @@ format:
         .sk-tablewrap { overflow-x: auto; background: var(--sk-surface); border: 1px solid var(--sk-line); border-radius: 10px; }
         table.sk-table { width: 100% !important; margin: 0; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 15px; }
         .sk-table th, .sk-table td { padding: 8px 10px; text-align: right; white-space: nowrap; }
-        .sk-table th:first-child, .sk-table td:first-child { text-align: left; }
+        .sk-table th:first-child, .sk-table td:first-child { text-align: left; position: sticky; left: 0; z-index: 1; background: var(--sk-surface); box-shadow: inset -1px 0 0 var(--sk-line); }
+        details.sk-notes { margin: 6px 0 0 0; }
+        details.sk-notes > summary { cursor: pointer; font-size: 12px; color: var(--sk-muted); }
+        details.sk-notes > .sk-note { margin-top: 4px; }
+        .sk-sub { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--sk-muted); font-weight: 700; margin: 4px 0 6px 0; }
+        * + .sk-sub { margin-top: 18px; }
         .sk-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--sk-muted); font-weight: 600; border-bottom: 1px solid var(--sk-line); }
         .sk-table tr + tr td { border-top: 1px solid var(--sk-line); }
         .sk-table tfoot td { font-weight: 700; border-top: 2px solid var(--sk-line); }
@@ -239,7 +243,7 @@ format:
             } else {
               body = "<p><b>Luck percentile</b> ranks your day against every way it could turn out, using the pregame odds.</p><p>" + scale + " It starts once your first game tips off.</p>";
             }
-            return "<div class='sk-pcttile' role='button' tabindex='0' aria-expanded='" + expOpen() + "' aria-controls='sk-pctexp'><div class='k'>Luck %ile<span class='q' aria-hidden='true'>?</span></div><div class='v'>" + v + "</div></div>" +
+            return "<div class='sk-pcttile' role='button' tabindex='0' aria-expanded='" + expOpen() + "' aria-controls='sk-pctexp'><div class='k'>Luck %ile</div><div class='v'>" + v + "</div></div>" +
               "<div class='sk-pctexp' id='sk-pctexp' hidden>" + body + "</div>";
           }
           var pinned = false, hovering = false;
@@ -1605,7 +1609,8 @@ build_cards <- function(df, container_id, links = character(), date = Sys.Date()
 }
 
 # Compact per-player table. rows: Player plus the named numeric columns in `cols` (header = name).
-build_table <- function(rows, cols, table_id, data_attrs = FALSE) {
+# total: optional named list of values for the Total row that are not plain sums (league percentiles)
+build_table <- function(rows, cols, table_id, data_attrs = FALSE, total = NULL) {
   head <- paste0("<thead><tr><th>Player</th>", paste0("<th>", names(cols), "</th>", collapse = ""), "</tr></thead>")
   body <- vapply(seq_len(nrow(rows)), function(i) {
     r <- rows[i, ]
@@ -1622,7 +1627,8 @@ build_table <- function(rows, cols, table_id, data_attrs = FALSE) {
   # Total row: sums of every numeric column, formatted by the same column functions
   tot <- rows[1, ]
   for (nm in names(rows)) if (is.numeric(rows[[nm]])) tot[[nm]] <- sum(rows[[nm]], na.rm = TRUE)
-  tot$.total <- TRUE   # columns that can't be summed (percentiles) check isTRUE(r$.total) and leave it blank
+  tot$.total <- TRUE
+  for (nm in names(total)) tot[[nm]] <- total[[nm]]
   total_cells <- vapply(cols, function(f) f(tot), character(1))
   foot <- paste0("<tfoot><tr class='total'><td>Total</td>", paste0("<td>", total_cells, "</td>", collapse = ""), "</tr></tfoot>")
   paste0("<div class='sk-tablewrap'><table class='sk-table' id='", table_id, "' data-quarto-disable-processing='true'>",
@@ -1787,8 +1793,11 @@ if (exists("todays_results") && nrow(todays_results) > 0) {
   # Luck percentile: live while games are on (finished games count as won/lost, the rest at their live
   # chance), exact once all of a player's games are final. Tail = chance of a day at least this extreme,
   # only once all of that player's games are final.
-  day_pct <- todays_results %>%
-    mutate(Now = if_else(!is.na(Won_Game), Actual_Skins, coalesce(Live_Expected_Skins, `Expected Skins`))) %>%
+  pct_rows <- todays_results %>%
+    mutate(Now = if_else(!is.na(Won_Game), Actual_Skins, coalesce(Live_Expected_Skins, `Expected Skins`)))
+  # League: every drafted team's game together (a zero-sum game always pays the league exactly 1 skin)
+  league_pct_today <- luck_pct(pct_rows$game_id, pct_rows$Pick, pct_rows$`Expected Skins`, pct_rows$Now)
+  day_pct <- pct_rows %>%
     group_by(Player) %>%
     summarise(
       Pct = luck_pct(game_id, Pick, `Expected Skins`, Now),
@@ -1832,9 +1841,9 @@ if (exists("todays_results") && nrow(todays_results) > 0) {
       `Live %` = function(r) paste0(round(100 * r$Live / r$Games), "%"),
       Won = function(r) as.character(r$Won),
       Luck = function(r) luck_pill(r$Luck),
-      `Luck %ile` = function(r) if (is_total(r)) "" else pct_pill(r$Pct)
-    ), "sk-today-summary", data_attrs = TRUE),
-    "<p class='sk-note'>Live % = live expected skins per game. Luck = live expected skins minus pregame expected skins. Luck %ile = where the day ranks among every result the pregame odds allowed (50 = average, 90 = better than 90 out of 100 days with these matchups); it follows the live odds and locks in when the last game ends.</p>",
+      `Luck %ile` = function(r) pct_pill(r$Pct)
+    ), "sk-today-summary", data_attrs = TRUE, total = list(Pct = league_pct_today)),
+    "<p class='sk-note'>Live % = live expected skins per game. Luck = live expected skins minus pregame expected skins. Luck %ile = where the day ranks among every result the pregame odds allowed (50 = average, 90 = better than 90 out of 100 days with these matchups); it follows the live odds and locks in when the last game ends. The Total row's Luck %ile is the league as a whole.</p>",
     luck_chart_html(today_luck, "Today's luck", "",
                     start = first_tip, end = if (any(is.na(todays_results$Won_Game))) last_end else NULL),
     "</div></details>"
@@ -2194,9 +2203,10 @@ if (file.exists(yesterday_file)) {
             Expected = function(r) sprintf("%.1f", r$Expected),
             Won = function(r) as.character(r$Won),
             Luck = function(r) luck_pill(r$Luck),
-            `Luck %ile` = function(r) if (is_total(r)) "" else pct_pill(r$Pct)
-          ), "sk-yesterday-summary"),
-          "<p class='sk-note'>Luck %ile = where the day ranks among every result the pregame odds allowed: 50 = average, 90 = better than 90 out of 100 days with these matchups, 10 = worse than 90 out of 100.</p>"
+            `Luck %ile` = function(r) pct_pill(r$Pct)
+          ), "sk-yesterday-summary", total = list(Pct = with(yesterday_with_game[!is.na(yesterday_with_game$Actual_Skins), ],
+                                                              luck_pct(game_id, Pick, Expected_Skins, Actual_Skins)))),
+          "<p class='sk-note'>Luck %ile = where the day ranks among every result the pregame odds allowed: 50 = average, 90 = better than 90 out of 100 days with these matchups, 10 = worse than 90 out of 100. Total = the league as a whole.</p>"
         ))
       }
     }
@@ -2304,59 +2314,73 @@ ytd_summary <- bind_rows(ytd_baseline %>% mutate(Upsets = 0L, AZ_Won = 0L, AZ_G 
   arrange(desc(Luck))
 
 # --- Luck percentiles, season to date ---
-# Each day's percentile (that player's finished games that day), and the season percentile after
-# each day: the season's skins total against the exact distribution of season totals.
-pct_by_day <- tibble(Player = character(), Date = as_date(character()), Pct = numeric())
-season_pct_hist <- tibble(Player = character(), Date = as_date(character()), SPct = numeric())
-if (nrow(ytd_data) > 0) {
-  pct_by_day <- ytd_data %>%
-    group_by(Player, Date) %>%
-    summarise(Pct = luck_pct(game_id, Pick, Expected_Skins, Actual_Skins), .groups = "drop")
-  season_pct_hist <- bind_rows(lapply(split(ytd_data, ytd_data$Player), function(d) {
-    dates <- sort(unique(d$Date)); dist <- 1; won <- 0; sp <- numeric(length(dates))
-    for (k in seq_along(dates)) {
-      g <- d[d$Date == dates[k], ]
-      dist <- conv_dist(dist, skins_dist(g$game_id, g$Pick, g$Expected_Skins))
-      won <- won + sum(g$Actual_Skins)
-      sp[k] <- midp_at(dist, won)
-    }
-    tibble(Player = d$Player[1], Date = as_date(dates), SPct = sp)
-  }))
+# For a set of finished games (one player's, or the whole league's): each day's percentile, and the
+# season percentile after each day (the season's skins total against the exact distribution of totals).
+pct_hist <- function(d) {
+  dates <- sort(unique(d$Date)); dist <- 1; won <- 0; dp <- sp <- numeric(length(dates))
+  for (k in seq_along(dates)) {
+    g <- d[d$Date == dates[k], ]
+    gd <- skins_dist(g$game_id, g$Pick, g$Expected_Skins)
+    dist <- conv_dist(dist, gd); won <- won + sum(g$Actual_Skins)
+    dp[k] <- midp_at(gd, sum(g$Actual_Skins)); sp[k] <- midp_at(dist, won)
+  }
+  tibble(Date = as_date(dates), Pct = dp, SPct = sp)
 }
-short_date <- function(d) paste(format(d, "%b"), as.integer(format(d, "%d")))
-pct_season <- pct_by_day %>%
-  group_by(Player) %>%
-  summarise(
-    Lucky = sum(Pct >= 0.9), Unlucky = sum(Pct <= 0.1),
-    Best = max(Pct), Best_Date = Date[which.max(Pct)],
-    Worst = min(Pct), Worst_Date = Date[which.min(Pct)],
-    .groups = "drop"
-  ) %>%
-  left_join(season_pct_hist %>% group_by(Player) %>% slice_max(Date, n = 1, with_ties = FALSE) %>% ungroup() %>% select(Player, SPct), by = "Player")
+pct_summary <- function(h) {
+  if (!nrow(h)) return(tibble(Lucky = 0L, Unlucky = 0L, Best = NA_real_, Best_Date = as_date(NA), Worst = NA_real_, Worst_Date = as_date(NA), SPct = NA_real_))
+  tibble(Lucky = sum(h$Pct >= 0.9), Unlucky = sum(h$Pct <= 0.1),
+         Best = max(h$Pct), Best_Date = h$Date[which.max(h$Pct)],
+         Worst = min(h$Pct), Worst_Date = h$Date[which.min(h$Pct)],
+         SPct = h$SPct[which.max(h$Date)])
+}
+season_pct_hist <- tibble(Player = character(), Date = as_date(character()), Pct = numeric(), SPct = numeric())
+league_hist <- season_pct_hist[, -1]
+if (nrow(ytd_data) > 0) {
+  season_pct_hist <- bind_rows(lapply(split(ytd_data, ytd_data$Player), function(d) pct_hist(d) %>% mutate(Player = d$Player[1], .before = 1)))
+  league_hist <- pct_hist(ytd_data)
+}
+pct_season <- season_pct_hist %>% group_by(Player) %>% group_modify(~ pct_summary(.x)) %>% ungroup()
 ytd_summary <- ytd_summary %>% left_join(pct_season, by = "Player")
-day_cell <- function(r, v, d) if (is_total(r) || is.null(r[[v]]) || is.na(r[[v]])) "" else
+league_total <- as.list(pct_summary(league_hist))   # Total row: the league as a whole
+short_date <- function(d) paste(format(d, "%b"), as.integer(format(d, "%d")))
+day_cell <- function(r, v, d) if (is.null(r[[v]]) || is.na(r[[v]])) "&ndash;" else
   paste0(pct_pill(r[[v]]), " <span style='color:var(--sk-muted);font-size:12px'>", short_date(r[[d]]), "</span>")
+notes <- function(txt) paste0("<details class='sk-notes'><summary>What these columns mean</summary><p class='sk-note'>", txt, "</p></details>")
 
 cat_html(paste0(
+  "<div class='sk-sub'>Luck</div>",
   build_table(ytd_summary, list(
     Games = function(r) as.character(r$Games),
-    Expected = function(r) sprintf("%.1f", r$Expected),
+    Exp = function(r) sprintf("%.1f", r$Expected),
     Won = function(r) as.character(r$Won),
     Luck = function(r) luck_pill(r$Luck),
-    `Luck %ile` = function(r) if (is_total(r)) "" else pct_pill(r$SPct),
-    `Lucky days` = function(r) if (is.na(r$Lucky)) "0" else as.character(r$Lucky),
-    `Unlucky days` = function(r) if (is.na(r$Unlucky)) "0" else as.character(r$Unlucky),
+    `%ile` = function(r) pct_pill(r$SPct),
+    `Lucky` = function(r) if (is.na(r$Lucky)) "0" else as.character(r$Lucky),
+    `Unlucky` = function(r) if (is.na(r$Unlucky)) "0" else as.character(r$Unlucky),
     `Best day` = function(r) day_cell(r, "Best", "Best_Date"),
-    `Worst day` = function(r) day_cell(r, "Worst", "Worst_Date"),
+    `Worst day` = function(r) day_cell(r, "Worst", "Worst_Date")
+  ), "sk-season-summary", total = league_total),
+  notes(paste(
+    "Finished games only. Exp = pregame expected skins. Luck = skins won minus expected skins.",
+    "%ile = luck percentile: where your season total ranks among every season total the pregame odds allowed (50 = right on expectation, 90 = luckier than 90 out of 100 seasons with these games, 10 = unluckier than 90 out of 100).",
+    "Lucky / Unlucky = days in the top or bottom 10% of what that day's odds allowed; by chance alone about 1 day in 10 lands in each.",
+    "Best day / Worst day = your highest and lowest daily luck percentile.",
+    "The Total row's percentile columns are the league as a whole: all of the league's skins together, counted the same way (a zero-sum game always pays the league exactly 1 skin).")),
+  "<div class='sk-sub'>Upsets and special games</div>",
+  build_table(ytd_summary, list(
     Upsets = function(r) as.character(r$Upsets),
     `AZSG W` = function(r) as.character(r$AZ_Won),
     `AZSG %` = function(r) if (r$AZ_G > 0) paste0(round(100 * r$AZ_Won / r$AZ_G), "%") else "&ndash;",
-    `AZSG exp %` = function(r) if (r$AZ_G > 0) paste0(round(100 * r$AZ_E / r$AZ_G), "%") else "&ndash;",
+    `AZSG exp` = function(r) if (r$AZ_G > 0) paste0(round(100 * r$AZ_E / r$AZ_G), "%") else "&ndash;",
     `DoN` = function(r) as.character(r$DON_S),
     `DoN %` = function(r) if (r$DON_R > 0) paste0(round(100 * r$DON_S / r$DON_R), "%") else "&ndash;",
-    `DoN exp %` = function(r) if (r$DON_R > 0) paste0(round(100 * r$DON_E / r$DON_R), "%") else "&ndash;"
-  ), "sk-season-summary"),
-  "<p class='sk-note'>Finished games only. Luck = skins won minus expected skins. Luck %ile = where your season total ranks among every season total the pregame odds allowed (50 = right on expectation, 90 = luckier than 90 out of 100 seasons with these games, 10 = unluckier than 90 out of 100). Lucky days / Unlucky days = days in the top or bottom 10% of what that day's odds allowed; by chance alone about 1 day in 10 lands in each. Best day / Worst day = your highest and lowest daily luck percentile. Upsets = skins won with a pregame chance under 50%. AZSG = adversarial zero-sum games: two players hold the same pick on both teams, so one skin is split between them; AZSG W = those you took the skin in, AZSG % = AZSG W out of the AZSG you played. DoN = double-or-nothing games: you own both teams with opposite picks, so the game pays 2 skins or 0; DoN = skins won in them, DoN % = DoN games you swept. Exp % = what the pregame odds expected for the same games.</p>"
+    `DoN exp` = function(r) if (r$DON_R > 0) paste0(round(100 * r$DON_E / r$DON_R), "%") else "&ndash;"
+  ), "sk-season-special"),
+  notes(paste(
+    "Upsets = skins won with a pregame chance under 50%.",
+    "AZSG = adversarial zero-sum games: two players hold the same pick on both teams, so one skin is split between them; AZSG W = those you took the skin in, AZSG % = AZSG W out of the AZSG you played.",
+    "DoN = double-or-nothing games: you own both teams with opposite picks, so the game pays 2 skins or 0; DoN = skins won in them, DoN % = DoN games you swept.",
+    "AZSG exp / DoN exp = the AZSG % and DoN % the pregame odds expected for the same games."))
 ))
 ```
 
@@ -2433,7 +2457,7 @@ chart_long <- bind_rows(baseline_start, if (nrow(ytd_data) > 0) daily_data_summa
          dnx = if_else(dnr > 0, 100 * cumsum(Daily_DON_E) / dnr, NA_real_)) %>%
   ungroup() %>%
   # Season luck percentile after each day; carried forward on days off, 50 before the first game
-  left_join(season_pct_hist, by = c("Player", "Date")) %>%
+  left_join(season_pct_hist %>% select(Player, Date, SPct), by = c("Player", "Date")) %>%
   group_by(Player) %>% fill(SPct, .direction = "down") %>% ungroup() %>%
   mutate(pct = 100 * coalesce(SPct, 0.5))
 
