@@ -73,7 +73,8 @@
   to `build_table` through its `total` argument.
 - **Season to date tables:** split in two, "Luck" (Games, Exp, Won, Luck, %ile, Lucky, Unlucky, Best day,
   Worst day) and "Upsets and special games" (Upsets, AZSG W/%/exp, DoN, DoN %/exp). Each has its column notes
-  in a collapsed "What these columns mean". Every `.sk-table` keeps the Player column frozen when it scrolls sideways.
+  in a collapsed "What these columns mean" (Today by player and Yesterday by player too). Lucky, Unlucky,
+  Best day and Worst day count whole days only: today's skins day joins once all of that player's games are final. Every `.sk-table` keeps the Player column frozen when it scrolls sideways.
 - **Scoreboard fetches:** each plaintextsports page is read at most once per run (`scoreboard_lines` keeps
   a per-run copy), so a normal run makes 2 requests there: today's scoreboard and yesterday's.
 
