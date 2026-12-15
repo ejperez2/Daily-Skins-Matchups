@@ -56,6 +56,19 @@
   team (skins won minus expected, finished games this season), sorted luckiest first; hover or tap a team for
   Games, Exp, Won and Luck. The grey band is where 85% of teams land by chance alone
   (1.44 times the typical spread of one team's luck). Built in the `team_luck` chunk at the end of `skins_today.qmd`.
+- **Luck percentile (Luck %ile):** where a result ranks among every result the pregame odds allowed:
+  50 = average, 90 = better than 90 out of 100 with the same games, 10 = worse than 90 out of 100. It is
+  exact, not simulated: each game pays one player 1 skin or 0, or 2 or 0 for double-or-nothing, or always 1
+  when one player has the same pick on both teams, and the games are combined one by one (`skins_dist`).
+  The percentile is mid-p: P(fewer skins) + half of P(exactly this many), so ties split evenly. Shown in
+  "Today by player" (live: the average pregame percentile over the results the live odds still allow, so 50
+  before tip-off and exact once all of a player's games are final), "Yesterday by player", the top "I'm"
+  strip (a fourth tile; hover or tap it for a plain-language explainer, which once the day is final gives
+  the chance of a day this good or better / bad or worse), "Season to date" (Luck %ile = season total
+  against the distribution of season totals; Lucky days / Unlucky days = days in the top / bottom 10%;
+  Best day / Worst day), a "Luck %ile" season chart tab, and the Luck by team tooltips. All of it is
+  rebuilt from `skins_history` on every run, so past days are included. Helpers are in the
+  `# --- Luck percentile ---` block next to `add_special_flags` in `skins_today.qmd`.
 - **Scoreboard fetches:** each plaintextsports page is read at most once per run (`scoreboard_lines` keeps
   a per-run copy), so a normal run makes 2 requests there: today's scoreboard and yesterday's.
 
