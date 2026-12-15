@@ -1708,6 +1708,8 @@ luck_pct <- function(game_id, pick, pre, now = pre) {
   sum(d1 * midp_all(d0))
 }
 is_total <- function(r) isTRUE(r[[".total"]])   # build_table's Total row
+# Column notes under a table, collapsed until tapped
+notes <- function(txt) paste0("<details class='sk-notes'><summary>What these columns mean</summary><p class='sk-note'>", txt, "</p></details>")
 # Display: whole number from 1 to 99 (never claim 0 or 100)
 fmt_lpct <- function(x) if (is.na(x)) "&ndash;" else { v <- 100 * x; if (v < 0.5) "&lt;1" else if (v > 99.5) "&gt;99" else sprintf("%.0f", v) }
 pct_pill <- function(x) {
@@ -1843,7 +1845,13 @@ if (exists("todays_results") && nrow(todays_results) > 0) {
       Luck = function(r) luck_pill(r$Luck),
       `Luck %ile` = function(r) pct_pill(r$Pct)
     ), "sk-today-summary", data_attrs = TRUE, total = list(Pct = league_pct_today)),
-    "<p class='sk-note'>Live % = live expected skins per game. Luck = live expected skins minus pregame expected skins. Luck %ile = where the day ranks among every result the pregame odds allowed (50 = average, 90 = better than 90 out of 100 days with these matchups); it follows the live odds and locks in when the last game ends. The Total row's Luck %ile is the league as a whole.</p>",
+    notes(paste(
+      "G = games. Exp = pregame expected skins. Live = live expected skins (a finished game counts as the skin won or lost, the rest at their live chance). Live % = live expected skins per game. Won = skins won so far.",
+      "Luck = live expected skins minus pregame expected skins.",
+      "Luck %ile = luck percentile: how today ranks against every way it could have turned out with these same games, going by the pregame odds.",
+      "50 is an average day. 90 means a better day than 90 out of 100 with these matchups; 10 means worse than 90 out of 100.",
+      "While games are on it follows the live odds (where you'd land if games finish the way they lean now), and it locks in when your last game ends.",
+      "It starts at 50 before tip-off. Total = the league as a whole: all the league's skins together.")),
     luck_chart_html(today_luck, "Today's luck", "",
                     start = first_tip, end = if (any(is.na(todays_results$Won_Game))) last_end else NULL),
     "</div></details>"
@@ -2206,7 +2214,7 @@ if (file.exists(yesterday_file)) {
             `Luck %ile` = function(r) pct_pill(r$Pct)
           ), "sk-yesterday-summary", total = list(Pct = with(yesterday_with_game[!is.na(yesterday_with_game$Actual_Skins), ],
                                                               luck_pct(game_id, Pick, Expected_Skins, Actual_Skins)))),
-          "<p class='sk-note'>Luck %ile = where the day ranks among every result the pregame odds allowed: 50 = average, 90 = better than 90 out of 100 days with these matchups, 10 = worse than 90 out of 100. Total = the league as a whole.</p>"
+          notes("Luck = skins won minus pregame expected skins. Luck %ile = luck percentile: how the day ranks against every way it could have turned out with these same games, going by the pregame odds. 50 is an average day; 90 = better than 90 out of 100 days with these matchups; 10 = worse than 90 out of 100. Total = the league as a whole.")
         ))
       }
     }
@@ -2339,13 +2347,22 @@ if (nrow(ytd_data) > 0) {
   season_pct_hist <- bind_rows(lapply(split(ytd_data, ytd_data$Player), function(d) pct_hist(d) %>% mutate(Player = d$Player[1], .before = 1)))
   league_hist <- pct_hist(ytd_data)
 }
-pct_season <- season_pct_hist %>% group_by(Player) %>% group_modify(~ pct_summary(.x)) %>% ungroup()
+# Lucky / Unlucky / Best day / Worst day count whole days only: today's skins day joins once all of a
+# player's games (or, for the league, all games) are final. The season percentile counts every finished game.
+open_today <- if (exists("all_history") && nrow(all_history) > 0) {
+  all_history %>% filter(Date == today_ct, !game_id %in% NON_SKINS_GAMES, is.na(Actual_Skins))
+} else tibble(Player = character())
+pct_season <- season_pct_hist %>%
+  filter(!(Date == today_ct & Player %in% open_today$Player)) %>%
+  group_by(Player) %>% group_modify(~ pct_summary(.x)) %>% ungroup() %>%
+  select(-SPct) %>%
+  left_join(season_pct_hist %>% group_by(Player) %>% slice_max(Date, n = 1, with_ties = FALSE) %>% ungroup() %>% select(Player, SPct), by = "Player")
 ytd_summary <- ytd_summary %>% left_join(pct_season, by = "Player")
-league_total <- as.list(pct_summary(league_hist))   # Total row: the league as a whole
+league_total <- c(as.list(pct_summary(league_hist %>% filter(!(Date == today_ct & nrow(open_today) > 0))) %>% select(-SPct)),
+                  list(SPct = if (nrow(league_hist)) league_hist$SPct[which.max(league_hist$Date)] else NA_real_))
 short_date <- function(d) paste(format(d, "%b"), as.integer(format(d, "%d")))
 day_cell <- function(r, v, d) if (is.null(r[[v]]) || is.na(r[[v]])) "&ndash;" else
   paste0(pct_pill(r[[v]]), " <span style='color:var(--sk-muted);font-size:12px'>", short_date(r[[d]]), "</span>")
-notes <- function(txt) paste0("<details class='sk-notes'><summary>What these columns mean</summary><p class='sk-note'>", txt, "</p></details>")
 
 cat_html(paste0(
   "<div class='sk-sub'>Luck</div>",
@@ -2364,7 +2381,7 @@ cat_html(paste0(
     "Finished games only. Exp = pregame expected skins. Luck = skins won minus expected skins.",
     "%ile = luck percentile: where your season total ranks among every season total the pregame odds allowed (50 = right on expectation, 90 = luckier than 90 out of 100 seasons with these games, 10 = unluckier than 90 out of 100).",
     "Lucky / Unlucky = days in the top or bottom 10% of what that day's odds allowed; by chance alone about 1 day in 10 lands in each.",
-    "Best day / Worst day = your highest and lowest daily luck percentile.",
+    "Best day / Worst day = your highest and lowest daily luck percentile. These count whole days only: today joins once all of your games are final.",
     "The Total row's percentile columns are the league as a whole: all of the league's skins together, counted the same way (a zero-sum game always pays the league exactly 1 skin).")),
   "<div class='sk-sub'>Upsets and special games</div>",
   build_table(ytd_summary, list(
