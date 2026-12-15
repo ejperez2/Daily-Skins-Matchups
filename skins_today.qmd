@@ -20,7 +20,14 @@ format:
         .sk-seg button { font: inherit; font-size: 14px; color: inherit; background: transparent; border: 0; padding: 5px 12px; cursor: pointer; }
         .sk-seg button + button { border-left: 1px solid var(--sk-line); }
         .sk-seg button[aria-pressed="true"] { background: var(--sk-accent); color: #1b1b1b; font-weight: 600; }
-        .sk-myday { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 16px 0; }
+        .sk-myday { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 16px 0; }
+        .sk-myday > .sk-pcttile { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+        .sk-myday .k .q { display: inline-block; width: 14px; height: 14px; line-height: 14px; margin-left: 4px; border: 1px solid var(--sk-muted); border-radius: 50%; text-align: center; font-size: 10px; letter-spacing: 0; vertical-align: 1px; }
+        .sk-myday > .sk-pctexp { grid-column: 1 / -1; font-size: 13.5px; line-height: 1.45; }
+        .sk-myday > .sk-pctexp[hidden] { display: none; }
+        .sk-myday > .sk-pctexp p { margin: 0 0 6px 0; }
+        .sk-myday > .sk-pctexp p:last-child { margin: 0; color: var(--sk-muted); }
+        @media (max-width: 520px) { .sk-myday { gap: 6px; } .sk-myday > div { padding: 6px 7px; } .sk-myday .k { font-size: 10px; letter-spacing: .04em; } .sk-myday .v { font-size: 20px; } }
         .sk-myday > div { background: var(--sk-surface); border: 1px solid var(--sk-line); border-radius: 8px; padding: 8px 10px; }
         .sk-myday .k { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--sk-muted); }
         .sk-myday .v { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -196,15 +203,65 @@ format:
             if (!me) { strip.hidden = true; return; }
             strip.hidden = false;
             var row = document.querySelector("#sk-today-summary tr[data-player='" + me + "']");
-            if (!row) { strip.innerHTML = tile("My games", "0") + tile("Expected skins", "&ndash;") + tile("Luck", "&ndash;"); return; }
+            if (!row) { strip.innerHTML = tile("My games", "0") + tile("Expected skins", "&ndash;") + tile("Luck", "&ndash;") + pctTile(null, true, false); return; }
             var states = Array.prototype.map.call(document.querySelectorAll("#sk-today-games .sk-card.mine"), function (c) { return c.getAttribute("data-state"); });
             var allPre = states.length && states.every(function (s) { return s === "upcoming"; });
             var allFinal = states.length && states.every(function (s) { return s === "final"; });
             var d = row.dataset;
             strip.innerHTML = tile("My games", d.games) +
               (allPre ? tile("Expected skins", d.exp) : allFinal ? tile("Skins won", d.won) : tile("Live expected", d.live)) +
-              tile("Luck", allPre ? "&ndash;" : pill(d.luck));
+              tile("Luck", allPre ? "&ndash;" : pill(d.luck)) +
+              pctTile(d, allPre, allFinal);
+            showExp();
           }
+
+          // Luck percentile tile, with a plain-language explainer on hover (mouse) or tap
+          function ord(n) { var t = n % 100, u = n % 10; return n + (t >= 11 && t <= 13 ? "th" : u === 1 ? "st" : u === 2 ? "nd" : u === 3 ? "rd" : "th"); }
+          function pctTile(d, allPre, allFinal) {
+            var p = d && d.pct != null ? 100 * parseFloat(d.pct) : NaN, v = "&ndash;", body;
+            var scale = "50 is an average day. 90 means better than 90 out of 100 days with these same games; 10 means worse than 90 out of 100.";
+            if (!allPre && isFinite(p)) {
+              var r = Math.min(99, Math.max(1, Math.round(p)));
+              var shown = p < 0.5 ? "&lt;1" : p > 99.5 ? "&gt;99" : String(Math.round(p));
+              var cls = p >= 60 ? "pos" : p <= 40 ? "neg" : "";
+              v = "<span class='sk-pill " + cls + "'>" + shown + "</span>";
+              var t = d.tail != null ? parseFloat(d.tail) : NaN;
+              if (allFinal && isFinite(t)) {
+                var good = p >= 50, tp = t < 0.01 ? "under 1%" : Math.round(100 * t) + "%";
+                var often = t <= 0.25 ? " &mdash; roughly 1 day in " + Math.round(1 / t) + "." : t >= 0.5 ? ", so a pretty normal day." : ".";
+                body = "<p>You won <b>" + d.won + "</b> skins against <b>" + d.exp + "</b> expected. Going by the pregame odds, a day <b>this " + (good ? "good or better" : "bad or worse") +
+                  "</b> happens about <b>" + tp + "</b> of the time" + often + "</p><p>That ranks at the " + ord(r) + " percentile. " + scale + "</p>";
+              } else {
+                body = "<p>You're tracking at the <b>" + ord(r) + " percentile</b>. If your games finish the way the live odds lean, that's a " +
+                  (p >= 50 ? "better day than about " + r : "worse day than about " + (100 - r)) + " out of 100 with these same matchups.</p>" +
+                  "<p>" + scale + " It moves as games swing and locks in when your last game ends.</p>";
+              }
+            } else {
+              body = "<p><b>Luck percentile</b> ranks your day against every way it could turn out, using the pregame odds.</p><p>" + scale + " It starts once your first game tips off.</p>";
+            }
+            return "<div class='sk-pcttile' role='button' tabindex='0' aria-expanded='" + expOpen() + "' aria-controls='sk-pctexp'><div class='k'>Luck %ile<span class='q' aria-hidden='true'>?</span></div><div class='v'>" + v + "</div></div>" +
+              "<div class='sk-pctexp' id='sk-pctexp' hidden>" + body + "</div>";
+          }
+          var pinned = false, hovering = false;
+          function expOpen() { return pinned || hovering; }
+          function showExp() {
+            var e = document.getElementById("sk-pctexp"), t = document.querySelector("#sk-myday .sk-pcttile");
+            if (e) e.hidden = !expOpen();
+            if (t) t.setAttribute("aria-expanded", String(expOpen()));
+          }
+          (function () {
+            var strip = document.getElementById("sk-myday");
+            if (!strip) return;
+            strip.addEventListener("click", function (e) { if (e.target.closest(".sk-pcttile")) { pinned = !pinned; showExp(); } });
+            strip.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".sk-pcttile")) { e.preventDefault(); pinned = !pinned; showExp(); } });
+            strip.addEventListener("pointerover", function (e) { if (e.pointerType === "mouse" && e.target.closest(".sk-pcttile")) { hovering = true; showExp(); } });
+            strip.addEventListener("pointerout", function (e) {
+              if (e.pointerType !== "mouse") return;
+              var to = e.relatedTarget;
+              if (to && to.closest && to.closest(".sk-pcttile")) return;
+              hovering = false; showExp();
+            });
+          })();
 
           // Remember which collapsible sections are open
           Array.prototype.forEach.call(document.querySelectorAll("details.sk-fold[id]"), function (d) {
@@ -416,6 +473,8 @@ format:
           var CH = {
             luck: { ttl: "Cumulative skins luck", dsc: "Skins won minus expected skins. Above zero means luckier than the odds said.",
               key: "luck", zero: true, fmt: function (v) { return (v > 0.05 ? "+" : "") + v.toFixed(1); } },
+            pct: { ttl: "Season luck percentile", dsc: "Where your season total ranks among every season total the pregame odds allowed. 50 = right on expectation; 90 = luckier than 90 out of 100 seasons with the same games; 10 = unluckier than 90 out of 100.",
+              key: "pct", mid: 50, range: [0, 100], step: 25, fmt: function (v) { return v.toFixed(0); } },
             exp: { ttl: "Expected skins", dsc: "Running total of pregame expected skins.", key: "exp", fmt: f1 },
             won: { ttl: "Skins won", dsc: "Running total of skins won.", key: "won", fmt: function (v) { return v.toFixed(0); }, tip: function (v) { return v.toFixed(0); } },
             ups: { ttl: "Upsets won", dsc: "Running total of skins won with a pregame chance under 50%.", key: "ups", fmt: function (v) { return v.toFixed(0); } },
@@ -457,7 +516,7 @@ format:
 
             var yt = niceTicks(y0, y1); y0 = Math.min(y0, yt[0]); y1 = Math.max(y1, yt[yt.length - 1]);
             // Fixed y range (lines outside it are clipped at the edge)
-            if (c.range) { y0 = c.range[0]; y1 = c.range[1]; yt = []; for (var tv = y0; tv <= y1; tv += 10) yt.push(tv); }
+            if (c.range) { y0 = c.range[0]; y1 = c.range[1]; yt = []; for (var tv = y0; tv <= y1; tv += (c.step || 10)) yt.push(tv); }
             var n = H.length;
             var t = H.map(function (h) { return new Date(h.d + "T12:00:00").getTime(); }), t0 = t[0], t1 = t[n - 1];
             var xs = function (i) { return m.l + (t1 === t0 ? 0.5 : (t[i] - t0) / (t1 - t0)) * (W - m.l - m.r); };
@@ -471,7 +530,7 @@ format:
             };
             var svg = '<svg width="' + W + '" height="' + Hh + '" viewBox="0 0 ' + W + " " + Hh + '" role="img" aria-label="' + esc(c.ttl) + ' chart">';
             yt.forEach(function (v) {
-              var z = c.zero && v === 0;
+              var z = (c.zero && v === 0) || v === c.mid;
               svg += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + ys(v) + '" y2="' + ys(v) + '" stroke="' + (z ? "#888" : "#3a3a3a") + '" stroke-width="1"/>' +
                 '<text x="' + (m.l - 6) + '" y="' + (ys(v) + 4) + '" text-anchor="end">' + c.fmt(v) + "</text>";
             });
@@ -567,7 +626,8 @@ format:
                 var t = T[i];
                 tip.innerHTML = '<div style="color:var(--sk-muted)">' + esc(t.a) + " (pick " + t.p + ")</div>" +
                   "<div>Games<b>" + t.g + "</b></div><div>Exp<b>" + t.e.toFixed(1) + "</b></div><div>Won<b>" + t.w + "</b></div>" +
-                  "<div>Luck<b>" + fmt(t.w - t.e) + "</b></div>";
+                  "<div>Luck<b>" + fmt(t.w - t.e) + "</b></div>" +
+                  "<div>Luck %ile<b>" + (t.q < 0.5 ? "&lt;1" : t.q > 99.5 ? "&gt;99" : t.q.toFixed(0)) + "</b></div>";
                 tip.hidden = false;
                 var tw = tip.offsetWidth, th = tip.offsetHeight, x = e.clientX - r.left, y = m.t + (i + 1) * RH + 2;
                 if (y + th > H) y = m.t + i * RH - th - 2;
@@ -1551,8 +1611,10 @@ build_table <- function(rows, cols, table_id, data_attrs = FALSE) {
     r <- rows[i, ]
     cells <- vapply(cols, function(f) f(r), character(1))
     attrs <- if (data_attrs) {
-      sprintf(" data-games='%d' data-exp='%.1f' data-live='%.1f' data-won='%d' data-luck='%.1f'",
-              as.integer(r$Games), r$Expected, r$Live, as.integer(r$Won), r$Luck)
+      paste0(sprintf(" data-games='%d' data-exp='%.1f' data-live='%.1f' data-won='%d' data-luck='%.1f'",
+                     as.integer(r$Games), r$Expected, r$Live, as.integer(r$Won), r$Luck),
+             if (!is.null(r[["Pct"]]) && !is.na(r[["Pct"]])) sprintf(" data-pct='%.4f'", r[["Pct"]]) else "",
+             if (!is.null(r[["Tail"]]) && !is.na(r[["Tail"]])) sprintf(" data-tail='%.4f'", r[["Tail"]]) else "")
     } else ""
     paste0("<tr data-player='", html_esc(r$Player), "'", attrs, "><td>", html_esc(r$Player), "</td>",
            paste0("<td>", cells, "</td>", collapse = ""), "</tr>")
@@ -1560,6 +1622,7 @@ build_table <- function(rows, cols, table_id, data_attrs = FALSE) {
   # Total row: sums of every numeric column, formatted by the same column functions
   tot <- rows[1, ]
   for (nm in names(rows)) if (is.numeric(rows[[nm]])) tot[[nm]] <- sum(rows[[nm]], na.rm = TRUE)
+  tot$.total <- TRUE   # columns that can't be summed (percentiles) check isTRUE(r$.total) and leave it blank
   total_cells <- vapply(cols, function(f) f(tot), character(1))
   foot <- paste0("<tfoot><tr class='total'><td>Total</td>", paste0("<td>", total_cells, "</td>", collapse = ""), "</tr></tfoot>")
   paste0("<div class='sk-tablewrap'><table class='sk-table' id='", table_id, "' data-quarto-disable-processing='true'>",
@@ -1589,6 +1652,62 @@ add_special_flags <- function(d) {
       AZ_Exp = if_else(AZ_Played, Expected_Skins, 0),
       DON_Exp = if_else(DON_Played, Expected_Skins, 0)
     )
+}
+
+# --- Luck percentile ---
+# Where a player's skins total lands among every result the pregame odds allowed: 50 = an average day,
+# 90 = better than 90% of outcomes, 10 = worse than 90%. Exact, not simulated. Games are independent,
+# and for one player each game pays:
+#   one team:                         1 skin with chance p, else 0
+#   both teams, opposite picks (DoN): 2 skins with chance p, else 0
+#   both teams, same pick:            always 1 skin (no luck)
+# Mid-p percentile: P(fewer skins) + half of P(exactly this many), so ties split evenly and an
+# average result sits near 50.
+conv_dist <- function(a, b) {
+  out <- numeric(length(a) + length(b) - 1)
+  for (j in seq_along(b)) if (b[j] != 0) {
+    idx <- j:(j + length(a) - 1)
+    out[idx] <- out[idx] + a * b[j]
+  }
+  out
+}
+# Distribution of total skins (element k + 1 = chance of k skins) for one player's rows.
+# p: each row's skin chance (pregame, or live / 1 / 0 for the live version), same order as game_id.
+skins_dist <- function(game_id, pick, p) {
+  dist <- 1
+  for (g in unique(game_id)) {
+    i <- which(game_id == g)
+    q <- min(1, max(0, p[i[1]]))
+    gd <- if (length(i) == 1) c(1 - q, q) else if (n_distinct(pick[i]) == 1) c(0, 1) else c(1 - q, 0, q)
+    dist <- conv_dist(dist, gd)
+  }
+  dist
+}
+# Mid-p percentile (0-1) of every possible total 0..n under `dist`
+midp_all <- function(dist) cumsum(dist) - dist / 2
+midp_at <- function(dist, x) { x <- round(x); if (x < 0) 0 else if (x >= length(dist)) 1 else midp_all(dist)[x + 1] }
+# Chance of a result at least this extreme in its own direction: this good or better when the
+# percentile is above 50, this bad or worse otherwise
+tail_at <- function(dist, x) {
+  x <- round(x); k <- seq_along(dist) - 1
+  if (midp_at(dist, x) >= 0.5) sum(dist[k >= x]) else sum(dist[k <= x])
+}
+# One player's luck percentile for a set of games. pre: pregame chances; now: the live chance, or the
+# skin won (1/0) for a finished game. The live percentile is the average pregame percentile over the
+# results the live odds still allow, so it is 50 before tip-off and the exact percentile once all are final.
+luck_pct <- function(game_id, pick, pre, now = pre) {
+  if (!length(game_id)) return(NA_real_)
+  d0 <- skins_dist(game_id, pick, pre)
+  d1 <- skins_dist(game_id, pick, now)
+  sum(d1 * midp_all(d0))
+}
+is_total <- function(r) isTRUE(r[[".total"]])   # build_table's Total row
+# Display: whole number from 1 to 99 (never claim 0 or 100)
+fmt_lpct <- function(x) if (is.na(x)) "&ndash;" else { v <- 100 * x; if (v < 0.5) "&lt;1" else if (v > 99.5) "&gt;99" else sprintf("%.0f", v) }
+pct_pill <- function(x) {
+  if (is.na(x)) return("&ndash;")
+  cls <- if (x >= 0.6) " pos" else if (x <= 0.4) " neg" else ""
+  paste0("<span class='sk-pill", cls, "'>", fmt_lpct(x), "</span>")
 }
 
 # --- Daily luck graph ---
@@ -1665,6 +1784,19 @@ if (exists("todays_results") && nrow(todays_results) > 0) {
     mutate(Luck = Live - Expected) %>%
     arrange(desc(Luck))
 
+  # Luck percentile: live while games are on (finished games count as won/lost, the rest at their live
+  # chance), exact once all of a player's games are final. Tail = chance of a day at least this extreme,
+  # only once all of that player's games are final.
+  day_pct <- todays_results %>%
+    mutate(Now = if_else(!is.na(Won_Game), Actual_Skins, coalesce(Live_Expected_Skins, `Expected Skins`))) %>%
+    group_by(Player) %>%
+    summarise(
+      Pct = luck_pct(game_id, Pick, `Expected Skins`, Now),
+      Tail = if (all(!is.na(Won_Game))) tail_at(skins_dist(game_id, Pick, `Expected Skins`), sum(Actual_Skins)) else NA_real_,
+      .groups = "drop"
+    )
+  day_summary <- day_summary %>% left_join(day_pct, by = "Player")
+
   # Today's tip-off times: the luck graph's time axis runs from the first tip-off to roughly when
   # the last game should end (tip-off + 2.5 hours) while games are still to finish
   tips <- todays_results$game_time_ct[!is.na(todays_results$game_time_ct)]
@@ -1699,9 +1831,10 @@ if (exists("todays_results") && nrow(todays_results) > 0) {
       Live = function(r) sprintf("%.1f", r$Live),
       `Live %` = function(r) paste0(round(100 * r$Live / r$Games), "%"),
       Won = function(r) as.character(r$Won),
-      Luck = function(r) luck_pill(r$Luck)
+      Luck = function(r) luck_pill(r$Luck),
+      `Luck %ile` = function(r) if (is_total(r)) "" else pct_pill(r$Pct)
     ), "sk-today-summary", data_attrs = TRUE),
-    "<p class='sk-note'>Live % = live expected skins per game. Luck = live expected skins minus pregame expected skins.</p>",
+    "<p class='sk-note'>Live % = live expected skins per game. Luck = live expected skins minus pregame expected skins. Luck %ile = where the day ranks among every result the pregame odds allowed (50 = average, 90 = better than 90 out of 100 days with these matchups); it follows the live odds and locks in when the last game ends.</p>",
     luck_chart_html(today_luck, "Today's luck", "",
                     start = first_tip, end = if (any(is.na(todays_results$Won_Game))) last_end else NULL),
     "</div></details>"
@@ -2029,6 +2162,8 @@ if (file.exists(yesterday_file)) {
             Expected = sum(Expected_Skins, na.rm = TRUE),
             Won = sum(Actual_Skins, na.rm = TRUE),
             Luck = sum(Skins_Luck, na.rm = TRUE),
+            # Luck percentile over the finished games
+            Pct = { f <- !is.na(Actual_Skins); luck_pct(game_id[f], Pick[f], Expected_Skins[f], Actual_Skins[f]) },
             .groups = "drop"
           ) %>%
           arrange(desc(Luck))
@@ -2058,8 +2193,10 @@ if (file.exists(yesterday_file)) {
             Games = function(r) as.character(r$Games),
             Expected = function(r) sprintf("%.1f", r$Expected),
             Won = function(r) as.character(r$Won),
-            Luck = function(r) luck_pill(r$Luck)
-          ), "sk-yesterday-summary")
+            Luck = function(r) luck_pill(r$Luck),
+            `Luck %ile` = function(r) if (is_total(r)) "" else pct_pill(r$Pct)
+          ), "sk-yesterday-summary"),
+          "<p class='sk-note'>Luck %ile = where the day ranks among every result the pregame odds allowed: 50 = average, 90 = better than 90 out of 100 days with these matchups, 10 = worse than 90 out of 100.</p>"
         ))
       }
     }
@@ -2166,12 +2303,51 @@ ytd_summary <- bind_rows(ytd_baseline %>% mutate(Upsets = 0L, AZ_Won = 0L, AZ_G 
   ) %>%
   arrange(desc(Luck))
 
+# --- Luck percentiles, season to date ---
+# Each day's percentile (that player's finished games that day), and the season percentile after
+# each day: the season's skins total against the exact distribution of season totals.
+pct_by_day <- tibble(Player = character(), Date = as_date(character()), Pct = numeric())
+season_pct_hist <- tibble(Player = character(), Date = as_date(character()), SPct = numeric())
+if (nrow(ytd_data) > 0) {
+  pct_by_day <- ytd_data %>%
+    group_by(Player, Date) %>%
+    summarise(Pct = luck_pct(game_id, Pick, Expected_Skins, Actual_Skins), .groups = "drop")
+  season_pct_hist <- bind_rows(lapply(split(ytd_data, ytd_data$Player), function(d) {
+    dates <- sort(unique(d$Date)); dist <- 1; won <- 0; sp <- numeric(length(dates))
+    for (k in seq_along(dates)) {
+      g <- d[d$Date == dates[k], ]
+      dist <- conv_dist(dist, skins_dist(g$game_id, g$Pick, g$Expected_Skins))
+      won <- won + sum(g$Actual_Skins)
+      sp[k] <- midp_at(dist, won)
+    }
+    tibble(Player = d$Player[1], Date = as_date(dates), SPct = sp)
+  }))
+}
+short_date <- function(d) paste(format(d, "%b"), as.integer(format(d, "%d")))
+pct_season <- pct_by_day %>%
+  group_by(Player) %>%
+  summarise(
+    Lucky = sum(Pct >= 0.9), Unlucky = sum(Pct <= 0.1),
+    Best = max(Pct), Best_Date = Date[which.max(Pct)],
+    Worst = min(Pct), Worst_Date = Date[which.min(Pct)],
+    .groups = "drop"
+  ) %>%
+  left_join(season_pct_hist %>% group_by(Player) %>% slice_max(Date, n = 1, with_ties = FALSE) %>% ungroup() %>% select(Player, SPct), by = "Player")
+ytd_summary <- ytd_summary %>% left_join(pct_season, by = "Player")
+day_cell <- function(r, v, d) if (is_total(r) || is.null(r[[v]]) || is.na(r[[v]])) "" else
+  paste0(pct_pill(r[[v]]), " <span style='color:var(--sk-muted);font-size:12px'>", short_date(r[[d]]), "</span>")
+
 cat_html(paste0(
   build_table(ytd_summary, list(
     Games = function(r) as.character(r$Games),
     Expected = function(r) sprintf("%.1f", r$Expected),
     Won = function(r) as.character(r$Won),
     Luck = function(r) luck_pill(r$Luck),
+    `Luck %ile` = function(r) if (is_total(r)) "" else pct_pill(r$SPct),
+    `Lucky days` = function(r) if (is.na(r$Lucky)) "0" else as.character(r$Lucky),
+    `Unlucky days` = function(r) if (is.na(r$Unlucky)) "0" else as.character(r$Unlucky),
+    `Best day` = function(r) day_cell(r, "Best", "Best_Date"),
+    `Worst day` = function(r) day_cell(r, "Worst", "Worst_Date"),
     Upsets = function(r) as.character(r$Upsets),
     `AZSG W` = function(r) as.character(r$AZ_Won),
     `AZSG %` = function(r) if (r$AZ_G > 0) paste0(round(100 * r$AZ_Won / r$AZ_G), "%") else "&ndash;",
@@ -2180,7 +2356,7 @@ cat_html(paste0(
     `DoN %` = function(r) if (r$DON_R > 0) paste0(round(100 * r$DON_S / r$DON_R), "%") else "&ndash;",
     `DoN exp %` = function(r) if (r$DON_R > 0) paste0(round(100 * r$DON_E / r$DON_R), "%") else "&ndash;"
   ), "sk-season-summary"),
-  "<p class='sk-note'>Finished games only. Luck = skins won minus expected skins. Upsets = skins won with a pregame chance under 50%. AZSG = adversarial zero-sum games: two players hold the same pick on both teams, so one skin is split between them; AZSG W = those you took the skin in, AZSG % = AZSG W out of the AZSG you played. DoN = double-or-nothing games: you own both teams with opposite picks, so the game pays 2 skins or 0; DoN = skins won in them, DoN % = DoN games you swept. Exp % = what the pregame odds expected for the same games.</p>"
+  "<p class='sk-note'>Finished games only. Luck = skins won minus expected skins. Luck %ile = where your season total ranks among every season total the pregame odds allowed (50 = right on expectation, 90 = luckier than 90 out of 100 seasons with these games, 10 = unluckier than 90 out of 100). Lucky days / Unlucky days = days in the top or bottom 10% of what that day's odds allowed; by chance alone about 1 day in 10 lands in each. Best day / Worst day = your highest and lowest daily luck percentile. Upsets = skins won with a pregame chance under 50%. AZSG = adversarial zero-sum games: two players hold the same pick on both teams, so one skin is split between them; AZSG W = those you took the skin in, AZSG % = AZSG W out of the AZSG you played. DoN = double-or-nothing games: you own both teams with opposite picks, so the game pays 2 skins or 0; DoN = skins won in them, DoN % = DoN games you swept. Exp % = what the pregame odds expected for the same games.</p>"
 ))
 ```
 
@@ -2255,13 +2431,17 @@ chart_long <- bind_rows(baseline_start, if (nrow(ytd_data) > 0) daily_data_summa
          dnp = if_else(dnr > 0, 100 * dns / dnr, NA_real_),
          azx = if_else(azg > 0, 100 * cumsum(Daily_AZ_E) / azg, NA_real_),
          dnx = if_else(dnr > 0, 100 * cumsum(Daily_DON_E) / dnr, NA_real_)) %>%
-  ungroup()
+  ungroup() %>%
+  # Season luck percentile after each day; carried forward on days off, 50 before the first game
+  left_join(season_pct_hist, by = c("Player", "Date")) %>%
+  group_by(Player) %>% fill(SPct, .direction = "down") %>% ungroup() %>%
+  mutate(pct = 100 * coalesce(SPct, 0.5))
 
 chart_dates <- sort(unique(chart_long$Date))
 hist_json <- vapply(seq_along(chart_dates), function(i) {
   rows <- chart_long[chart_long$Date == chart_dates[i], ]
   paste0('{"d":"', format(chart_dates[i]), '","r":{',
-         paste(sprintf('"%s":{"luck":%.3f,"exp":%.3f,"won":%d,"ups":%d,"azw":%d,"azp":%s,"dns":%d,"dnp":%s,"azx":%s,"dnx":%s}', rows$Player, rows$luck, rows$exp,
+         paste(sprintf('"%s":{"luck":%.3f,"pct":%.1f,"exp":%.3f,"won":%d,"ups":%d,"azw":%d,"azp":%s,"dns":%d,"dnp":%s,"azx":%s,"dnx":%s}', rows$Player, rows$luck, rows$pct, rows$exp,
                        as.integer(rows$won), as.integer(rows$ups), as.integer(rows$azw),
                        if_else(is.na(rows$azp), "null", sprintf("%.1f", rows$azp)),
                        as.integer(rows$dns), if_else(is.na(rows$dnp), "null", sprintf("%.1f", rows$dnp)),
@@ -2274,6 +2454,7 @@ cat_html(paste0(
   "<h2 class='sk-h'>Season charts</h2>",
   "<div class='sk-chart' id='sk-chart'><div class='sk-ctabs'><span class='sk-seg' id='sk-ctabs'>",
   "<button type='button' data-c='luck' aria-pressed='true'>Luck</button>",
+  "<button type='button' data-c='pct'>Luck %ile</button>",
   "<button type='button' data-c='exp'>Expected</button>",
   "<button type='button' data-c='won'>Won</button>",
   "<button type='button' data-c='ups'>Upsets</button>",
@@ -2312,18 +2493,19 @@ if (exists("ytd_data") && nrow(ytd_data) > 0) {
   team_luck <- ytd_data %>%
     group_by(Player, Abbr, Pick) %>%
     summarise(G = n(), Exp = sum(Expected_Skins), Won = sum(Actual_Skins),
-              V = sum(Expected_Skins * (1 - Expected_Skins)), .groups = "drop")
+              V = sum(Expected_Skins * (1 - Expected_Skins)),
+              Q = luck_pct(game_id, Pick, Expected_Skins, Actual_Skins), .groups = "drop")
   team_band <- qnorm(0.925) * sqrt(mean(team_luck$V))
   who <- PLAYERS[PLAYERS %in% team_luck$Player]
   teams_json <- vapply(who, function(p) {
     t <- team_luck[team_luck$Player == p, ]
-    paste0('"', p, '":[', paste(sprintf('{"a":"%s","p":"%s","g":%d,"e":%.3f,"w":%d}', t$Abbr, t$Pick, as.integer(t$G), t$Exp, as.integer(t$Won)), collapse = ","), "]")
+    paste0('"', p, '":[', paste(sprintf('{"a":"%s","p":"%s","g":%d,"e":%.3f,"w":%d,"q":%.1f}', t$Abbr, t$Pick, as.integer(t$G), t$Exp, as.integer(t$Won), 100 * t$Q), collapse = ","), "]")
   }, character(1))
   totals <- vapply(who, function(p) sum(team_luck$Won[team_luck$Player == p] - team_luck$Exp[team_luck$Player == p]), numeric(1))
   cat_html(paste0(
     "<div class='sk-tgrid' id='sk-tgrid'><div class='sk-empty'>Charts need JavaScript.</div></div>",
     "<p class='sk-note'>Skins won minus expected skins for each team, finished games this season. Grey band: &plusmn;", sprintf("%.1f", team_band),
-    " skins, where 85% of teams land by chance alone. Hover or tap a team for its numbers.</p>",
+    " skins, where 85% of teams land by chance alone. Hover or tap a team for its numbers; Luck %ile ranks the team's skins against every result its odds allowed (50 = average).</p>",
     "<script type='application/json' id='sk-team-data'>{\"players\":[", paste0('"', who, '"', collapse = ","), "],\"colors\":{",
     paste0('"', names(player_colors), '":"', player_colors, '"', collapse = ","), "},\"band\":", sprintf("%.3f", team_band),
     ",\"total\":{", paste(sprintf('"%s":%.3f', who, totals), collapse = ","), "},\"teams\":{", paste(teams_json, collapse = ","), "}}</script>"
