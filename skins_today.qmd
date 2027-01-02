@@ -263,9 +263,13 @@ format:
           function sum(a) { return a.reduce(function (x, y) { return x + y; }, 0); }
           // One player's chart: a bar per possible skins total (height = pregame chance). Finished: the total
           // that happened is colored. Under way: colored lines mark each total's chance right now.
-          function distPanel(p, r, color) {
+          function distPanel(p, r, color, isToday) {
             if (!r) return "";
             var done = r.w != null, n = r.p.length, live = r.l, rows = [], i;
+            // Until one of their games tips off there is nothing to track (the odds still drift a little)
+            if (live && isToday && !Array.prototype.some.call(document.querySelectorAll("#sk-today-games .sk-card"), function (c) {
+              return c.getAttribute("data-state") !== "upcoming" && (p === "Total" || (" " + c.getAttribute("data-players") + " ").indexOf(" " + p + " ") >= 0);
+            })) live = null;
             for (i = 0; i < n; i++) if (r.p[i] >= 0.005 || (live && live[i] >= 0.005) || (done && i === r.w)) rows.push(i);
             var mx = Math.max.apply(null, r.p.concat(live || [])), top = Math.max.apply(null, r.p);
             var bw = Math.min(54, 340 / rows.length), x0 = (360 - bw * rows.length) / 2, y = function (v) { return 92 - v / mx * 70; };
@@ -302,7 +306,7 @@ format:
             e.innerHTML = "<div class='sk-dnav'><button type='button' data-step='-1' aria-label='Previous day'" + (dayIdx === 0 ? " disabled" : "") + ">&lsaquo;</button><strong>" +
               new Date(day.d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (day.d === D.today ? " (today)" : "") +
               "</strong><button type='button' data-step='1' aria-label='Next day'" + (dayIdx === D.days.length - 1 ? " disabled" : "") + ">&rsaquo;</button></div>" +
-              "<div class='sk-dgrid'>" + order.map(function (p) { return distPanel(p, day.r[p], D.colors[p]); }).join("") + "</div>" +
+              "<div class='sk-dgrid'>" + order.map(function (p) { return distPanel(p, day.r[p], D.colors[p], day.d === D.today); }).join("") + "</div>" +
               "<p>Each bar is a skins total that could have happened; its height is the pregame chance. Luck %ile is the share of outcomes your day matched or beat, so the best possible day is 100.</p>";
           }
           (function () {
