@@ -56,21 +56,24 @@
   team (skins won minus expected, finished games this season), sorted luckiest first; hover or tap a team for
   Games, Exp, Won and Luck. The grey band is where 85% of teams land by chance alone
   (1.44 times the typical spread of one team's luck). Built in the `team_luck` chunk at the end of `skins_today.qmd`.
-- **Luck percentile (Luck %ile):** where a result ranks among every result the pregame odds allowed:
-  50 = average, 90 = better than 90 out of 100 with the same games, 10 = worse than 90 out of 100. It is
-  exact, not simulated: each game pays one player 1 skin or 0, or 2 or 0 for double-or-nothing, or always 1
-  when one player has the same pick on both teams, and the games are combined one by one (`skins_dist`).
-  The percentile is mid-p: P(fewer skins) + half of P(exactly this many), so ties split evenly. Shown in
-  "Today by player" (live: the average pregame percentile over the results the live odds still allow, so 50
-  before tip-off and exact once all of a player's games are final), "Yesterday by player", the top "I'm"
-  strip (a fourth tile, no icon; hover or tap it for a plain-language explainer, which once the day is final gives
-  the chance of a day this good or better / bad or worse), "Season to date" (Luck %ile = season total
-  against the distribution of season totals; Lucky / Unlucky = days in the top / bottom 10%;
-  Best day / Worst day), a "Luck %ile" season chart tab, and the Luck by team tooltips. All of it is
-  rebuilt from `skins_history` on every run, so past days are included. Helpers are in the
-  `# --- Luck percentile ---` block next to `add_special_flags` in `skins_today.qmd`. Total rows show the
-  league as a whole (all rows of a game together, so a zero-sum game always pays the league 1 skin), passed
-  to `build_table` through its `total` argument.
+- **Luck percentile (Luck %ile):** the share of every result the pregame odds allowed that the day (or season)
+  matched or beat: P(this many skins or fewer). Ties count in full, so the best possible result is always 100 and
+  an average day lands around 66, not 50. It is exact, not simulated: each game pays one player 1 skin or 0, or 2
+  or 0 for double-or-nothing, or always 1 when one player has the same pick on both teams, and the games are
+  combined one by one (`skins_dist`, `pct_all`). The pill's color follows Luck (green above expected, red below),
+  not the percentile. Live, it is the average percentile over the results the live odds still allow. Shown in
+  "Today by player", "Yesterday by player", the top "I'm" strip, "Season to date" (Lucky / Unlucky = days the odds
+  gave a 10% chance or less of doing that well or better / that badly or worse; Best day = the least likely of the
+  days at the top percentile), a "Luck %ile" season chart tab, and the Luck by team tooltips. All of it is rebuilt
+  from `skins_history` on every run, so past days are included. Helpers are in the `# --- Luck percentile ---`
+  block next to `add_special_flags` in `skins_today.qmd`. Total rows show the league as a whole (all rows of a game
+  together, so a zero-sum game always pays the league 1 skin), passed to `build_table` through its `total` argument.
+- **One-day chart:** tap the "Luck %ile" tile to open it. A bar per possible skins total (height = pregame chance)
+  for each player and the league, with the total that happened in color; arrows step through past days. During
+  games, colored lines show each total's chance right now.
+- **Daily luck percentiles:** a section after "Season to date" with a dot per finished day for each player and a
+  sortable table of every day (Won, Max, Luck, %ile). Both, and the one-day chart, are drawn from the JSON written
+  by the `daily_luck` chunk (`#sk-days-data`).
 - **Season to date tables:** split in two, "Luck" (Games, Exp, Won, Luck, %ile, Lucky, Unlucky, Best day,
   Worst day) and "Upsets and special games" (Upsets, AZSG W/%/exp, DoN, DoN %/exp). Each has its column notes
   in a collapsed "What these columns mean" (Today by player and Yesterday by player too). Lucky, Unlucky,
