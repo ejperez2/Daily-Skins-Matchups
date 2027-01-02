@@ -1849,9 +1849,7 @@ if (exists("todays_results") && nrow(todays_results) > 0) {
       "G = games. Exp = pregame expected skins. Live = live expected skins (a finished game counts as the skin won or lost, the rest at their live chance). Live % = live expected skins per game. Won = skins won so far.",
       "Luck = live expected skins minus pregame expected skins.",
       "Luck %ile = luck percentile: how today ranks against every way it could have turned out with these same games, going by the pregame odds.",
-      "50 is an average day. 90 means a better day than 90 out of 100 with these matchups; 10 means worse than 90 out of 100.",
-      "While games are on it follows the live odds (where you'd land if games finish the way they lean now), and it locks in when your last game ends.",
-      "It starts at 50 before tip-off. Total = the league as a whole: all the league's skins together.")),
+      "50 is an average day. 90 means a better day than 90 out of 100 with these matchups; 10 means worse than 90 out of 100.")),
     luck_chart_html(today_luck, "Today's luck", "",
                     start = first_tip, end = if (any(is.na(todays_results$Won_Game))) last_end else NULL),
     "</div></details>"
